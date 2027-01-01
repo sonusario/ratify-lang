@@ -292,7 +292,7 @@ dialog a { color: var(--main); }
     <p><b>Colors.</b> Every value that a call will take has a line under it, in the color of that call.</p>
     <div id="colors"></div>
     <p>A call that takes nothing from under another <code>@</code> doesn't have to wait for it, so the two could run at the same time. An <code>@</code> without a color isn't a call: it is in a list that is only a value. If the list is run, by an <code>@</code> right after it, the calls in it have colors too, and only its brackets are underlined. Such a list has a stack of its own, so it can't take anything from outside.</p>
-    <p>The lines show the inputs that a function asks for. What it gives back can still take more from below, as in <code>( n f @ -&gt; n + @ )</code>.</p>
+    <p>The colors are about one call at a time. Calls in the result of a function are calls of their own, and get their colors in the next line.</p>
   </div>
 </dialog>
 

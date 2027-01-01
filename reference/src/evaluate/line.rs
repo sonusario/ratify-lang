@@ -7,6 +7,10 @@
 //! so does `+ @`. Nothing has to run to find this out. It is enough to walk along the line
 //! once with a stack of what would be there.
 //!
+//! Each call is looked at by itself. All that a function does is to take its inputs and put
+//! the result of an arm in its place. Calls in that result are calls of their own, and get a
+//! color of their own once they are in the line.
+//!
 //! Which `@` will run also follows from the line:
 //!
 //! - `(1 2 + @)` is only a value. The `@` in it isn't a call.
@@ -89,7 +93,7 @@ enum Entry {
     /// What the call at this `@` gives, however many values that is.
     Result(usize),
     Context { open: usize, close: usize, has_calls: bool },
-    List { open: usize, close: usize, ready: Ready },
+    List { open: usize, close: usize, waits: bool },
     Cut,
 }
 
@@ -102,12 +106,14 @@ struct Scope {
     stack: Vec<Entry>,
     /// The functions that calls in this line will define.
     defined: Vec<(Rc<str>, Size)>,
-    /// What the calls in front of it may do, and the calls in it.
+    /// What the calls in front of it may do.
     before: Effects,
-    inside: Effects,
 }
 
 /// What a call does besides giving a result.
+///
+/// For a call that wants to go first, only what it does itself counts. For those in front
+/// of it, the calls that may still come out of them count as well.
 #[derive(Clone, Copy, Default)]
 struct Effects {
     prints: bool, // or reads, or stops with an error
@@ -116,6 +122,7 @@ struct Effects {
 }
 
 impl Effects {
+    const LOOKS_UP: Effects = Effects { prints: false, defines: false, looks_up: true };
     const ANY: Effects = Effects { prints: true, defines: true, looks_up: true };
 
     fn and(self, other: Effects) -> Effects {
@@ -349,7 +356,7 @@ fn write_start(items: &[Item]) -> (String, usize) {
 
 impl Scope {
     fn new(open: usize, frame: usize, running: bool) -> Scope {
-        Scope { open, frame, running, has_calls: false, stack: Vec::new(), defined: Vec::new(), before: Effects::default(), inside: Effects::default() }
+        Scope { open, frame, running, has_calls: false, stack: Vec::new(), defined: Vec::new(), before: Effects::default() }
     }
 }
 
@@ -388,18 +395,12 @@ impl<'a> Walk<'a> {
                 }
                 let done = self.scopes.pop().expect("there are two");
                 // What is defined in a list or context is gone after it.
-                let inside = Effects { defines: false, ..done.inside };
-                self.earlier = done.before.and(inside);
+                self.earlier.defines = done.before.defines;
+                self.earlier.looks_up |= done.before.looks_up;
                 self.scope().has_calls |= done.has_calls;
-                self.scope().inside = self.scope().inside.and(inside);
-                let ready = match done.has_calls {
-                    true if done.running => Ready::Later,
-                    _ if done.before.comes_before(inside) => Ready::InTurn,
-                    _ => Ready::Now,
-                };
                 self.scope().stack.push(match bracket {
                     Bracket::Angle => Entry::Context { open: done.open, close: index, has_calls: done.has_calls },
-                    _ => Entry::List { open: done.open, close: index, ready },
+                    _ => Entry::List { open: done.open, close: index, waits: done.running && done.has_calls },
                 });
             }
             Piece::Call => self.call(index),
@@ -411,14 +412,23 @@ impl<'a> Walk<'a> {
         self.parts[at].call = Some(id);
         self.scope().has_calls = true;
         let (ready, effects, gives) = self.look_at_call(id);
+        // A function itself is only looked up. It is the calls in its result that print or
+        // define. Built-ins and definitions do that themselves.
+        let is_own = self.pieces.iter().zip(&self.parts).any(|(piece, part)| part.call == Some(id) && match piece {
+            Piece::Value(value) => match &value[0].token {
+                Token::Word(name) => BUILT_INS.contains(&&**name),
+                token => *token == Token::Symbol(Symbol::Arrow),
+            },
+            Piece::Close(_) => true,
+            _ => false,
+        });
         let ready = match ready {
             _ if id == 0 => Ready::Next,
-            Ready::Now if self.earlier.comes_before(effects) => Ready::InTurn,
+            Ready::Now if self.earlier.comes_before(if is_own { effects } else { Effects::LOOKS_UP }) => Ready::InTurn,
             ready => ready,
         };
         self.calls.push(ready);
         self.earlier = self.earlier.and(effects);
-        self.scope().inside = self.scope().inside.and(effects);
         if gives {
             // How many values it gives isn't known, so nothing below can be counted on.
             self.scope().stack = vec![Entry::Result(at)];
@@ -429,12 +439,12 @@ impl<'a> Walk<'a> {
     fn look_at_call(&mut self, id: usize) -> (Ready, Effects, bool) {
         let target = match self.scope().stack.pop() {
             Some(Entry::Value(target)) => target,
-            Some(Entry::List { open, close, ready }) => {
+            Some(Entry::List { open, close, waits }) => {
                 self.parts[close].call = Some(id);
                 self.parts[open].taken_by = Some(id);
                 self.parts[close].taken_by = Some(id);
                 // What is in it was looked at by itself.
-                return (ready, Effects::default(), true);
+                return (if waits { Ready::Later } else { Ready::Now }, Effects::default(), true);
             }
             Some(Entry::Result(call)) => {
                 self.parts[call].taken_by = Some(id);
@@ -650,26 +660,25 @@ mod tests {
     #[test]
     fn calls_that_have_to_keep_their_order() {
         assert_eq!(calls("{a} ! @ {b} ! @ 1 2 + @"), ["! @ Next: {a}", "! @ InTurn: {b}", "+ @ Now: 1 2"]);
-        // It prints inside, or it is given something that prints.
-        assert_eq!(calls("{a} ! @ 1 show @ 2 show twice @ 3 dup twice @"), [
-            "! @ Next: {a}", "show @ InTurn: 1", "twice @ InTurn: 2 show", "twice @ Now: 3 dup",
-        ]);
+        // `show` doesn't print by itself. It gives `(1) ! @`, and that is another call.
+        assert_eq!(calls("{a} ! @ 1 show @"), ["! @ Next: {a}", "show @ Now: 1"]);
+        // So what comes after it has to let that go first, also if it is only given `show`.
+        assert_eq!(calls("1 show @ {b} ! @"), ["show @ Next: 1", "! @ InTurn: {b}"]);
+        assert_eq!(calls("1 show twice @ {b} ! @"), ["twice @ Next: 1 show", "! @ InTurn: {b}"]);
+        assert_eq!(calls("1 dup twice @ {b} ! @"), ["twice @ Next: 1 dup", "! @ Now: {b}"]);
         // Its definition is yet to come, but what it takes is known already.
         assert_eq!(calls("( a b f @ -> a ) -> @ 1 2 f @ 3 4 + @"), ["-> @ Next: ( a b f @ -> a )", "f @ InTurn: 1 2", "+ @ Now: 3 4"]);
         // `make` defines something, so what comes after it can't look anything up yet.
         assert_eq!(calls("1 make @ 2 dup @"), ["make @ Next: 1", "dup @ InTurn: 2"]);
-        // A list that prints has to wait as a whole.
-        assert_eq!(calls("{a} ! @ ({b} ! @) @")[1..], ["! @ InTurn: {b}", ") @ InTurn: ( )"]);
+        // A list can start, even if something in it has to wait.
+        assert_eq!(calls("{a} ! @ ({b} ! @ 1 2 + @) @")[1..], ["! @ InTurn: {b}", "+ @ Now: 1 2", ") @ Now: ( )"]);
         // What is defined in a list is gone after it.
         assert_eq!(calls("1 1 + @ (1 make @) @ 2 dup @")[3], "dup @ Now: 2");
     }
 
-    /// What `Now` promises: running such a call first, and putting what it gives in its
-    /// place, changes nothing about how the program ends or what it prints.
-    ///
-    /// There is one exception. The result of `( n f @ -> n + @ )` takes a value that isn't
-    /// one of its inputs, from whatever is below them. So each call runs on top of a few
-    /// other values, and those that touch them are only counted.
+    /// What `Now` promises: making such a call first, and putting what it gives in its
+    /// place, changes nothing about how the program ends or what it prints. What it gives
+    /// can have more calls in it. Those are not made yet, because they are calls of their own.
     #[test]
     fn running_a_call_early_changes_nothing() {
         let pieces = [
@@ -692,7 +701,7 @@ mod tests {
             fail(Position { line: 1, column: 1 }, "it takes too long")
         };
         let mut random: u32 = 7;
-        let (mut checked, mut lists, mut defining, mut reached_below) = (0, 0, 0, 0);
+        let (mut checked, mut lists, mut defining) = (0, 0, 0);
         for _ in 0..15_000 {
             let mut code = String::from("1 2 3 ");
             for _ in 0..12 {
@@ -714,7 +723,6 @@ mod tests {
                     let line = machine.line();
                     for id in (0..line.calls.len()).filter(|&id| line.calls[id] == Ready::Now) {
                         let is_its = |part: &Part| part.call == Some(id) || part.taken_by == Some(id);
-                        let first = line.parts.iter().position(is_its).unwrap();
                         let last = line.parts.iter().rposition(|part| part.call == Some(id)).unwrap();
                         // A call that prints can be between the others. What is in the
                         // brackets of a list that it runs belongs to it.
@@ -730,14 +738,21 @@ mod tests {
                         let after = line.parts[last + 1..].iter().map(|part| part.text.as_str()).collect::<Vec<_>>().join(" ");
 
                         let mut other = Session { stack: Vec::new(), functions: machine.scopes().next().unwrap().clone() };
-                        // If the call starts the line, there really is nothing below.
-                        let below = if first == 0 { "" } else { "x (y) z " };
-                        let early = run(&mut other, &format!("{below}{call}"));
-                        let given = write(&std::mem::take(&mut other.stack).concat()) + " ";
-                        let (Ok(early), Some(given)) = (early, given.strip_prefix(&below.replace('(', "( ").replace(')', " )"))) else {
-                            reached_below += 1;
+                        if call.ends_with(") @") && line.parts[last - 1].call == Some(id) {
+                            lists += 1; // starting a list changes nothing yet
                             continue;
+                        }
+                        let mut one = other.start(read(&call).unwrap());
+                        while one.changes() == 0 {
+                            one.run(1).unwrap_or_else(|error| panic!("{code}\n{}\n{call}: {error}", line.text()));
+                        }
+                        let early = one.take_printed();
+                        // Values are moved to the stack, so that the line is complete.
+                        let given = match settle(&mut one) {
+                            Ok(()) => one.line().parts.iter().map(|part| part.text.as_str()).collect::<Vec<_>>().join(" "),
+                            Err(error) => panic!("{code}\n{call}: {error}"),
                         };
+                        other.functions = one.frames[0].functions.clone();
                         // A function that is defined in a list is only known there, which
                         // putting the results back in as text can't show.
                         let depth = before.iter().filter(|text| **text == "(").count() - before.iter().filter(|text| **text == ")").count();
@@ -752,7 +767,6 @@ mod tests {
                             "{code}\n{}\n{call}", line.text(),
                         );
                         checked += 1;
-                        lists += usize::from(call.starts_with('('));
                         defining += usize::from(call.contains("-> @"));
                     }
                 }
@@ -764,8 +778,8 @@ mod tests {
             }
         }
         assert!(
-            checked > 3_000 && lists > 100 && defining > 100 && reached_below < checked / 5,
-            "only {checked} calls, {lists} lists, {defining} definitions, and {reached_below} reached below",
+            checked > 3_000 && lists > 50 && defining > 100,
+            "only {checked} calls, {lists} lists and {defining} definitions",
         );
     }
 }

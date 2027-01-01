@@ -1073,15 +1073,16 @@ wait, and nothing below the entry counts.
 because the `@` after the list runs it. The list then gets a stack of its own in the walk, just as
 it does when it runs, so nothing in it can wait for something outside.
 
-**Order.** Two calls that print can't change places, even if neither takes anything from the
-other. Nor can a definition and a call that may use it. To be safe, a function counts as printing if
-any function that is mentioned in it does, or in what it is given.
+**One call at a time.** `( n f @ -> n + @ )` takes one value, and its `+` takes two. That isn't a
+contradiction. `f` only puts `n + @` in its place, and the `+` is a call of its own, with a color of
+its own in the next line. If its second value isn't there yet, it has to wait, and `f` didn't. So a
+call that has everything it needs can always be made early, whatever comes out of it.
 
-**What it can't see.** The result of a function goes to the front of what is left to do, and can take
-more than the function asked for. `( n f @ -> n + @ )` has one input, but its `+` needs a second value
-and takes it from below. So something that runs calls in parallel would have to notice when one
-reaches below its own inputs, and then do that one again in its turn. Or the language could forbid it.
-That is a decision for later.
+**Order.** Two calls that print can't change places, even if neither takes anything from the
+other. Nor can a definition and a call that may use it. For the call that wants to go first, only
+what it does itself counts. But the ones in front of it can still turn into calls that print. So a
+function in front counts as printing if any function that is mentioned in it does, or in what it is
+given.
 
 ### Leaving out the arms
 
@@ -1470,8 +1471,8 @@ Example tests check cases someone thought of. Eight tests go further:
   much simpler matcher that is only in the tests.
 - **Two-way functions** run forwards on every small input and then back. The input has to be
   among the answers, and every answer has to give the same result.
-- **Calls that could run at the same time** are run early in 15,000 random programs, with the result
-  put in their place. The program has to end in the same way and print the same.
+- **Calls that could run at the same time** are made early in 15,000 random programs, with the
+  result put in their place. The program has to end in the same way and print the same.
 - **Integers** are compared with Rust's own on about 42,000 pairs of numbers.
 
 This is a small version of the differential testing in the milestone plan, where
