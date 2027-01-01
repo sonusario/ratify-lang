@@ -9,13 +9,14 @@ pub mod examples;
 pub mod workspace;
 
 use examples::{EXAMPLES, FIRST_TRIES};
-use ratify_reference::evaluate::{Line, BUILT_INS};
+use ratify_reference::evaluate::{Line, Ready, BUILT_INS};
 use std::cell::RefCell;
 use workspace::{News, Place, Status, Workspace};
 
 #[derive(Default)]
 struct Page {
     workspace: Workspace,
+    before_reset: Workspace,
     input: Vec<u8>,
     reply: String,
 }
@@ -133,13 +134,17 @@ pub extern "C" fn clear_stack() -> usize {
     act(|workspace, _| workspace.clear_stack())
 }
 
-/// Starts all over.
+/// Starts all over. `undo_reset` brings everything back.
 #[no_mangle]
 pub extern "C" fn reset() -> usize {
-    act(|workspace, _| {
-        *workspace = Workspace::default();
-        Status::Ready
-    })
+    PAGE.with_borrow_mut(|page| page.before_reset = std::mem::take(&mut page.workspace));
+    act(|workspace, _| workspace.stop())
+}
+
+#[no_mangle]
+pub extern "C" fn undo_reset() -> usize {
+    PAGE.with_borrow_mut(|page| page.workspace = std::mem::take(&mut page.before_reset));
+    act(|workspace, _| workspace.stop())
 }
 
 /// Does something with the text that was sent, and writes the reply.
@@ -223,9 +228,20 @@ fn environment(workspace: &Workspace) -> String {
     }))
 }
 
-/// The part before the next call, the call, and the part after it.
+/// The parts of a line, each as its text, the call that it is a piece of, and the call that
+/// takes it. Calls are numbers that go with `calls`, and -1 is none.
 fn line(line: &Line) -> String {
-    list([&line.before, &line.next, &line.after].into_iter().map(|part| text(part)))
+    let number = |call: Option<usize>| call.map_or("-1".to_string(), |call| call.to_string());
+    object(&[
+        ("parts", list(line.parts.iter().map(|part| list([text(&part.text), number(part.call), number(part.taken_by)].into_iter())))),
+        ("calls", list(line.calls.iter().map(|ready| text(match ready {
+            Ready::Next => "next",
+            Ready::Now => "now",
+            Ready::InTurn => "turn",
+            Ready::Later => "later",
+        })))),
+        ("next", text(&line.next)),
+    ])
 }
 
 fn object(parts: &[(&str, String)]) -> String {
@@ -268,7 +284,8 @@ mod tests {
         workspace.step_through("3 + @ x");
         let status = workspace.go_on(100);
         assert_eq!(reply(&mut workspace, status), concat!(
-            r#"{"status":"paused","news":[],"step":0,"line":["1 ( 2 ) 3","+ @","x"],"#,
+            r#"{"status":"paused","news":[],"step":0,"line":{"parts":["#,
+            r#"["1",-1,-1],["( 2 )",-1,0],["3",-1,0],["+",0,-1],["@",0,-1],["x",-1,-1]],"calls":["next"],"next":"+"},"#,
             r#""stack":["1","( 2 )","3","+"],"depth":0,"environment":[]}"#,
         ));
     }

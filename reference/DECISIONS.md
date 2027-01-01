@@ -41,6 +41,7 @@ Older ideas are kept below until each one is adopted or dropped on purpose.
 | Documentation | Comments like Rust's: `///` and `/** */` for what follows, `//!` and `/*! */` for the file |
 | File extension | `.ry` |
 | The interpreter | Avoids recursion wherever it can |
+| What a function takes | Only what its head asks for. It pushes the result of the arm that matched, and that is all it does. A call in that result is a call of its own, and what it takes has nothing to do with the function that put it there. So `( n f @ -> n + @ )` takes one value, and the `+` takes two |
 
 ## Suggested by Sonus, still being explored
 

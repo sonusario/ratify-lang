@@ -193,6 +193,21 @@ fn parse_outcomes(patterns: &Patterns, inputs: Size, items: &[Item], types: &Typ
     Ok(Right::Outcomes { matched, otherwise })
 }
 
+/// The name of a function and how many inputs it takes, from its definition alone.
+/// `None` if that isn't right. Only `parse_function` looks for every mistake.
+pub fn definition_size(definition: &[Item]) -> Option<(Rc<str>, Size)> {
+    let first = split_sections(definition)[0];
+    let (head, result) = first.split_at(find_divider(first).unwrap_or(first.len()));
+    let head = parse_head(head, first.first()?.at).ok()?;
+    let size = if result.first().is_some_and(|divider| divider.token == Token::Symbol(Symbol::Choose)) {
+        Patterns::parse(head.inputs, &[], &slot_names(&head.slots).ok()?).ok()?.size()
+    } else {
+        let takes: Vec<Takes> = parse_inputs(head.inputs).ok()?.iter().map(|input| input.takes).collect();
+        Size::of(&takes)
+    };
+    Some((head.name, size))
+}
+
 /// Stands where a function's name would be, in `( n \ @ -> n n * @ )`.
 pub const NO_NAME: &str = "\\";
 
@@ -482,6 +497,14 @@ impl Function {
     /// How many inputs it takes.
     pub fn size(&self) -> Size {
         Size::of(&self.takes())
+    }
+
+    /// Every name that stands for something it was given.
+    pub fn names(&self) -> HashSet<Rc<str>> {
+        let head = self.inputs.iter().filter_map(|input| input.name.clone());
+        let slots = self.slots.iter().map(|slot| slot.name.clone());
+        let arms = self.arms.iter().flat_map(|arm| arm.left.names().cloned());
+        head.chain(slots).chain(arms).collect()
     }
 
     fn takes(&self) -> Vec<Takes> {

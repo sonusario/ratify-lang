@@ -493,7 +493,7 @@ impl Running {
                         self.goal = Goal::Step(self.machine.changes() + 1);
                     }
                     // At the end there is nothing left to pause before.
-                    _ if self.machine.line().next.is_empty() => {}
+                    _ if self.machine.is_at_end() => {}
                     _ => {
                         self.paused = true;
                         return Ok(Progress::More);
@@ -651,7 +651,7 @@ mod tests {
 
     fn at(workspace: &Workspace) -> (usize, String) {
         let (step, line) = workspace.position().expect("it is paused");
-        (step, format!("{} [{}] {}", line.before, line.next, line.after).trim().to_string())
+        (step, line.text())
     }
 
     const FACTORIAL: &str = "( n f @ ; 0 -> 1 ; . -> n n 1 - @ f @ * @ ) -> @";

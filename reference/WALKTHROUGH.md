@@ -11,6 +11,7 @@ stop matching.
 | `pattern.rs` | matching | 5 |
 | `fill.rs` | what goes where in a result | 5 |
 | `evaluate.rs` | running programs | 6 and 8 |
+| `evaluate/line.rs` | showing a running program, and which calls could run at the same time | 6 |
 | `function.rs` | reading definitions, and choosing an arm | 6 and 8 |
 | `types.rs` | what a type is, and which values belong to it | 7 |
 | `range.rs` | ranges such as `[0 .. 9]` | 7 |
@@ -1038,6 +1039,51 @@ it is done when no more is left than there was before the call:
     }
 ```
 
+### Which calls could run at the same time
+
+```
+5 1 - @ fib @ 5 2 - @ fib @ + @
+```
+
+`5 1 - @` is next. But `5 2 - @` has both of its values already, so it doesn't have to wait for
+anything. The first `fib @` does, since what it takes is under an `@` that hasn't run.
+
+`evaluate/line.rs` finds this out without running anything. It walks along the line once with a
+stack of what *would* be there. A value goes onto it. A call takes off as many entries as the
+function has inputs, and leaves one entry that says "what this call gives":
+
+```rust
+pub enum Ready {
+    /// It is the next one to run.
+    Next,
+    /// All that it takes is there. It could run now, before the ones in front of it.
+    Now,
+    /// All that it takes is there, but the order matters: it prints, reads or defines, or
+    /// it uses functions while one is still to be defined.
+    InTurn,
+    /// It takes something that another call still has to give.
+    Later,
+}
+```
+
+It isn't known how many values a call will give, so a call that comes across such an entry has to
+wait, and nothing below the entry counts.
+
+**Lists.** The `@` in `(1 2 + @)` is part of a value, so it isn't a call. In `(1 2 + @) @` it is,
+because the `@` after the list runs it. The list then gets a stack of its own in the walk, just as
+it does when it runs, so nothing in it can wait for something outside.
+
+**One call at a time.** `( n f @ -> n + @ )` takes one value, and its `+` takes two. That isn't a
+contradiction. `f` only puts `n + @` in its place, and the `+` is a call of its own, with a color of
+its own in the next line. If its second value isn't there yet, it has to wait, and `f` didn't. So a
+call that has everything it needs can always be made early, whatever comes out of it.
+
+**Order.** Two calls that print can't change places, even if neither takes anything from the
+other. Nor can a definition and a call that may use it. For the call that wants to go first, only
+what it does itself counts. But the ones in front of it can still turn into calls that print. So a
+function in front counts as printing if any function that is mentioned in it does, or in what it is
+given.
+
 ### Leaving out the arms
 
 Many functions have one result, whatever their inputs are. They need no arms:
@@ -1410,7 +1456,7 @@ same thing everywhere.
 
 ## 10. How do we know it works?
 
-Example tests check cases someone thought of. Seven tests go further:
+Example tests check cases someone thought of. Eight tests go further:
 
 - **The reader** gets every string of up to five characters from an alphabet of the
   18 most awkward ones, about 2 million programs. Each must be refused with an
@@ -1425,6 +1471,8 @@ Example tests check cases someone thought of. Seven tests go further:
   much simpler matcher that is only in the tests.
 - **Two-way functions** run forwards on every small input and then back. The input has to be
   among the answers, and every answer has to give the same result.
+- **Calls that could run at the same time** are made early in 15,000 random programs, with the
+  result put in their place. The program has to end in the same way and print the same.
 - **Integers** are compared with Rust's own on about 42,000 pairs of numbers.
 
 This is a small version of the differential testing in the milestone plan, where

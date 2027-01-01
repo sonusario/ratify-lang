@@ -939,6 +939,7 @@ word f
             include_str!("back.rs"),
             include_str!("check.rs"),
             include_str!("evaluate.rs"),
+            include_str!("evaluate/line.rs"),
             include_str!("integer.rs"),
         ].concat();
         let walkthrough = include_str!("../WALKTHROUGH.md");
