@@ -1,0 +1,4 @@
+Even with the minimal built-ins of Ratify, things could be further minimized via
+the proper constructs. The current idea floating around is some vague notion of
+function interrupts, where you could define checks and what occurs when particular
+conditions of those checks are met.

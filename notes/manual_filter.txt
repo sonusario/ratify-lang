@@ -1,0 +1,34 @@
+(((f r) test) filter
+ (() _ -> ())
+ (     -> (f) test @ (r) test filter @ concat @)
+) -> @
+
+(((item)) tst
+ ((a) -> (a))
+ (    -> ( ))
+) -> @
+
+(((lstA) (lstB)) concat (-> (lstA lstB)))
+
+(a s d f a s) tst filter @
+---
+(a) tst @ (s d f a s) tst filter @ concat @
+(a) (s d f a s) tst filter @ concat @
+(a) (s) tst @ (d f a s) tst filter @ concat @ concat @
+(a) () (d f a s) tst filter @ concat @ concat @
+(a) () (d) tst @ (f a s) tst filter @ concat @ concat @ concat @
+(a) () () (f a s) tst filter @ concat @ concat @ concat @
+(a) () () (f) tst @ (a s) tst filter @ concat @ concat @ concat @ concat @
+(a) () () () (a s) tst filter @ concat @ concat @ concat @ concat @
+(a) () () () (a) tst @ (s) tst filter @ concat @ concat @ concat @ concat @ concat @
+(a) () () () (a) (s) tst filter @ concat @ concat @ concat @ concat @ concat @
+(a) () () () (a) (s) tst @ () tst filter @ concat @ concat @ concat @ concat @ concat @ concat @
+(a) () () () (a) () () tst filter @ concat @ concat @ concat @ concat @ concat @ concat @
+(a) () () () (a) () () concat @ concat @ concat @ concat @ concat @ concat @
+(a) () () () (a) () concat @ concat @ concat @ concat @ concat @
+(a) () () () (a) concat @ concat @ concat @ concat @
+(a) () () (a) concat @ concat @ concat @
+(a) () (a) concat @ concat @
+(a) (a) concat @
+===
+(a a)

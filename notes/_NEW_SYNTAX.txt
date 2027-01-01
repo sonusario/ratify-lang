@@ -1,0 +1,684 @@
+```Ratify
+((n {acc#1}) fac
+ (0 => acc)
+ (. => n 1 - @ acc#{n acc * @} fac @)
+) -> @
+
+
+
+3 fac @
+---
+3 1 - @ acc#{3 1 * @} fac @
+2 acc#{3 1 * @} fac @
+2 acc#3 fac @
+2 1 - @ acc#{2 3 * @} fac @
+1 acc#{2 3 * @} fac @
+1 acc#6 fac @
+1 1 - @ acc#{1 6 * @} fac @
+0 acc#{1 6 * @} fac @
+0 acc#6 fac @
+===
+6
+
+
+((n) factorial (. => n 1 fac @)) {
+    ((n acc) fac
+     (0 . => acc)
+     (. . => n 1 - @ n acc * @ fac @)
+    ) -> @
+} -> @
+
+3 factorial @
+---
+3 1 - @ 3 1 * @ fac @
+2 3 1 * @ fac @
+2 3 fac @
+2 1 - @ 2 3 * @ fac @
+1 2 3 * @ fac @
+1 6 fac @
+1 1 - @ 1 6 * @ fac @
+0 1 6 * @ fac @
+0 6 fac @
+===
+6
+
+```
+
+###############################################################################
+###############################################################################
+###############################################################################
+###############################################################################
+
+
+// copy the bottom of the stack to the top of the stack if the stack contains
+// exactly four items, and the second to top item is the same as the bottom
+// item
+((a s|) cb2t_on_3
+ (. {. a .} => a)
+) -> @
+
+a b a b cb2t_on_3 @ cb2t_on_3 @
+---
+a b a b a cb2t_on_3 @
+===
+a b a b a b
+
+###############################################################################
+###############################################################################
+
+((lst fns) map_all
+ ( .  ( ) => lst)
+ (( )  ?  => ( ))
+ ( . (fFn#. rFns#*) => lst fFn map @ (rFns) map_all @)
+) {
+  ((lst fn ACC#(Results#*)) map
+   (( ) ? => ACC)
+   ((r#* L#*) . => (r) fn (L fn @ Results) @ # map @)
+  ) -> @
+} -> @
+
+###############################################################################
+
+((lst fns) map_all
+ ( .  ( ) => lst)
+ (( )  ?  => ( ))
+ ( . (fFn#. rFns#*) => lst fFn map @ (rFns) map_all @)
+) {
+  ((lst fn {()}) map
+   (( ) ? {acc#} => acc)
+   ((r#* L#*) . {(results#*)} => (r) fn {(L fn @ results) @} map @)
+  ) -> @
+} -> @
+
+###############################################################################
+
+((ns fn_lst {(Temp#*) ACC#(Results#*) (Fns#*)}) map
+ (() ? {(+) ..} => (Results Temp))
+ (. (fFn#. rFns#*) {(+) ..} => ns (rFns) {(Temp fFn @) @ ACC (Fns fFn)} map @)
+ ((vF#? vR#*) (fs#*) => (vR) (fs Fns) {(vF) (Results Temp) ()} map @)
+) -> @
+
+###############################################################################
+
+((ns fn_lst Calc#(Temp#*) ACC#(Results#*) F#(Fns#*)) map
+ (() ? (+) .. => (Results Temp))
+ (. (fFn#. rFns#*) (+) .. => ns (rFns) (temp fFn @) @ # ACC # (Fns fFn) # map @)
+ ((vF#? vR#*) (fs#*) => (vR) (fs Fns) (vF) # (Results Temp) # () # map @)
+) -> @
+
+###############################################################################
+
+((    ns     fn_lst        calc#      acc# fns#(functions#*)) map
+ ((         ) ?           (temp#+) (results#*) (functions#*) => (results temp))
+ (     .      (fF#. fR#*) (temp#+)     .       (functions#*) =>  ns  (     fR     ) calc#(temp fF @) @ acc#               fns#(functions fF) map @)
+ ((vF#? vR#*) (  fs#*   ) (temp#+) (results#*) (functions#*) => (vR) (fs functions) calc#(   vF    )   acc#(results temp) fns#(            ) map @)
+) -> @
+
+###############################################################################
+
+((x|) dup (.|=> x)) -> @
+
+((    ns     fn_lst       {calc#(temp#*) acc#(results#*) fns#(functions#*)}) map
+ ((         ) ?           {(+) .. } => (results temp))
+ (     .      (fF#. fR#*) {(+) .. } =>  ns  (     fR     ) calc#(temp fF @) @ acc#               fns#(functions fF) map @)
+ ((vF#? vR#*) (  fs#*   )           => (vR) (fs functions) calc#(   vF    )   acc#(results temp) fns#(            ) map @)
+) -> @
+
+((ns fn_lst
+ {calc#(temp#*) acc#(results#*) fns#(functions#*)}) map
+
+ (( ) ?
+  {(+) .. } => (results temp)
+ )
+
+ ( . (fF#. fR#*)
+  {(+) .. } => ns (fR) calc#(temp fF @) @ acc# fns#(functions fF) map @
+ )
+ 
+ ((vF#? vR#*) (fs#*) 
+  => (vR) (fs functions) calc#(vF) acc#(results temp) fns#() map @
+ )
+) -> @
+
+(1 2 3 4) (dup *) map @
+---
+(2 3 4) (dup *) calc#(1) acc#() fns#() map @
+(2 3 4) (*) calc#(1 dup @) @ acc#() fns#(dup) map @
+(2 3 4) (*) calc#(1 dup @) .@. acc#() fns#(dup) map @
+(2 3 4) (*) calc#(1 1) acc#() fns#(dup) map @
+(2 3 4) () calc#(1 1 * @) @ acc#() fns#(dup *) map @
+(2 3 4) () calc#(1 1 * @) .@. acc#() fns#(dup *) map @
+(2 3 4) () calc#(1) acc#() fns#(dup *) map @
+
+(3 4) (dup *) calc#(2) acc#(1) fns#() map @
+(3 4) (*) calc#(2 dup @) @ acc#(1) fns#(dup) map @
+(3 4) (*) calc#(2 dup @) .@. acc#(1) fns#(dup) map @
+(3 4) (*) calc#(2 2) acc#(1) fns#(dup) map @
+(3 4) () calc#(2 2 *) @ acc#(1) fns#(dup *) map @
+(3 4) () calc#(2 2 *) .@. acc#(1) fns#(dup *) map @
+(3 4) () calc#(4) acc#(1) fns#(dup *) map @
+
+(4) (dup *) calc#(3) acc#(1 4) fns#() map @
+(4) (*) calc#(3 dup @) @ acc#(1 4) fns#(dup) map @
+(4) (*) calc#(3 dup @) .@. acc#(1 4) fns#(dup) map @
+(4) (*) calc#(3 3) acc#(1 4) fns#(dup) map @
+(4) () calc#(3 3 *) @ acc#(1 4) fns#(dup *) map @
+(4) () calc#(3 3 *) .@. acc#(1 4) fns#(dup *) map @
+(4) () calc#(9) acc#(1 4) fns#(dup *) map @
+
+() (dup *) calc#(4) acc#(1 4 9) fns#() map @
+() (*) calc#(4 dup @) @ acc#(1 4 9) fns#(dup) map @
+() (*) calc#(4 dup @) .@. acc#(1 4 9) fns#(dup) map @
+() (*) calc#(4 4) acc#(1 4 9) fns#(dup) map @
+() () calc#(4 4 *) @ acc#(1 4 9) fns#(dup *) map @
+() () calc#(4 4 *) .@. acc#(1 4 9) fns#(dup *) map @
+() () calc#(16) acc#(1 4 9) fns#(dup *) map @
+===
+(1 4 9 16)
+
+###############################################################################
+
+((n [acc#1]) fac
+ (0 => acc)
+ (. => n 1 - @ acc#[n acc * @] fac @)
+) -> @
+
+3 fac @
+---
+3 1 - @ acc#[3 1 * @] fac @
+2 acc#[3 1 * @] fac @
+2 acc#3 fac @
+2 1 - @ acc#[2 3 * @] fac @
+1 acc#[2 3 * @] fac @
+1 acc#6 fac @
+1 1 - @ acc#[1 6 * @] fac @
+0 acc#[1 6 * @] fac @
+0 acc#6 fac @
+===
+6
+
+
+#############################################
+########### Here some CRAZY stuff ###########
+#############################################
+
+```Ratify_classic
+((lst) reverse (lst () rev @)) -> @
+
+(((f r) (lsc)) rev
+ ((   ) (lsc) -> (lsc))
+ ((f r) (lsc) -> (r) (f lsc) rev @)
+) -> @
+
+//or
+
+(((f r)) revs
+ ((   ) -> ())
+ ((f r) -> ((r) revs @ (((lst)) -> (lst)) -> @@ @ f) @)
+) -> @
+```
+
+```Ratify_experimental
+// Not flushed out because 
+((   lst [acc#(c#*)]) reverse // {...} notation inserts a list into the stack
+ ((       ) => (c))
+ ((f#? r#*) => (r) acc#(f c) reverse @) // recursive case grows infinity
+ (.. => (error: expected list, found lst))
+) -> @
+
+// possibly
+
+((lst
+        [
+         ((lst acc) rev
+          (( ) . => acc)
+          ((f#? r#*) (c#*) => (r) (f c) rev @)
+         ) -> @
+        ]
+ ) reverse
+ ((*) => lst () rev @)
+) -> @
+```
+
+Okay, so general thoughts about how this could work with out major modification
+(would still want to give the user plenty of errors/warnings though).
+
+Ratify would be in the unique position of actually looking for one or more
+recursive calls. When using the "accumulator" syntax, Ratify would look for the
+recursive calls preceded by zero or more of the aliases for the specified
+accumulators, also ensuring they are in the order they were specified.
+
+#############################################
+#############################################
+#############################################
+
+// quote // atom // eq // car // cdr // cons // cond
+
+(() quote (.. => ))
+
+((#) atom ((+) => ()) (.. => t)) -> @
+
+((# b) eq (b . => t) (.. => ())) -> @
+
+((#) car ((f#? *) => f)) -> @
+
+((#) cdr ((? r#*) => (r))) -> @
+
+((e #) cons (. (c#*) => (e c))) -> @
+
+((#) cond (((c#+ o#.) r#*) =>
+        ((r) cond @) o c @
+        ((. . .) ->
+            (. (out#*) t => out)
+            ((cont#*) .. => cont)
+        ) -> @ @
+)) -> @
+
+// the function cond takes one argument and checks: if the argument is a list;
+// if so, is the first element a list; if so, the last element of that inner
+// list is aliased as `o` and the rest of the inner list is aliased as `c`;
+// the rest of the outer list is aliased as `r`; if the first element is not a
+// list the function won't match, and because it does not have any remaining
+// match arms, it will return the argument to the stack.
+
+// if the function does match, it will call on the expression(s) aliased by c.
+// then it will define and run an anonymous function that takes three arguments:
+// a list with contents that will be returned if c is not true, a list with
+// contents that will be returned if c is true, and value that c returns.
+// if c is true, the function will return the content of the list `o` which gets
+// aliased as `out`. if c is not true, the function will return the content of
+// the list aliased as `cont`. `cont` contains the rest of the outer list and a 
+// recursive call to the function cond.
+
+################################
+
+((.) car ((f#? *) => f)) -> @
+
+((.) cdr ((? r#*) => (r))) -> @
+
+((e .) cons (. (c#*) => (e c))) -> @
+
+((.) cond (((c#+ o#.) r#*) =>
+        ((r) cond @) o c @
+        ((. . .) ->
+            (. (out#*) t => out)
+            ((cont#*) .. => cont)
+        ) -> @ @
+)) -> @
+
+################################
+
+((#) cls (. => cls @)) -> @
+
+################################
+
+((#) ftb ((f#. r#+) => (r f))) -> @
+
+################################
+
+((x|) dup (.| => x)) -> @
+
+((a b) swap (. . => b a)) -> @
+
+((a b) over (.. => b a)) -> @
+
+// dup over 1
+((a b) dover1 (.. => a b a)) -> @
+
+// dup over 2
+((a b|) dover2 (..| => a)) -> @
+
+################################
+
+// Copies the bottom of the stack to the top of the stack
+((b s) cbtt (. + => b s b)) -> @
+
+// Alternatively...
+((b #|) cbtt (. + | => b)) -> @
+
+################################
+
+((a b -> bool) eq
+ (b a => t)
+ (a b => f)
+) -> @
+
+################################
+
+// ?? Maybe ??
+((str val) append (. . => \" str val \" @)) -> @
+
+
+((a #  #    | v:T -> [T ()] bool) rieq<T>
+ (v *   a:T | .   => () t)
+ (? * c#.:T | .   => c  f)
+ (? *  ?    | ?   => v  f)
+) -> @
+
+#############################################
+#############################################
+#############################################
+
+(f#? r#*) will match A B C and D
+A - (     ) ::	(f) => ( )	(r) => (   )
+B - (  a  ) ::	(f) => (a)	(r) => (   )
+C - ( a b ) ::	(f) => (a)	(r) => ( b )
+D - (a b c) ::	(f) => (a)	(r) => (b c)
+
+(f#. r#*) will match B C and D
+A - (     ) ::	(f) => ( )	(r) => (   )
+B - (  a  ) ::	(f) => (a)	(r) => (   )
+C - ( a b ) ::	(f) => (a)	(r) => ( b )
+D - (a b c) ::	(f) => (a)	(r) => (b c)
+
+(f#? r#+) will match C and D
+A - (     ) ::	(f) => ( )	(r) => (   )
+B - (  a  ) ::	(f) => (a)	(r) => (   )
+C - ( a b ) ::	(f) => (a)	(r) => ( b )
+D - (a b c) ::	(f) => (a)	(r) => (b c)
+
+(f#. r#+) will match C and D
+A - (     ) ::	(f) => ( )	(r) => (   )
+B - (  a  ) ::	(f) => (a)	(r) => (   )
+C - ( a b ) ::	(f) => (a)	(r) => ( b )
+D - (a b c) ::	(f) => (a)	(r) => (b c)
+
+
+#############################################
+
+
+(r#* l#?) will match A B C and D
+A - (     ) ::	(r) => (   )	(l) => ( )
+B - (  a  ) ::	(r) => (   )	(l) => (a)
+C - ( a b ) ::	(r) => ( a )	(l) => (b)
+D - (a b c) ::	(r) => (a b)	(l) => (c)
+
+(r#* l#.) will match B C and D
+A - (     ) ::	(r) => (   )	(l) => ( )
+B - (  a  ) ::	(r) => (   )	(l) => (a)
+C - ( a b ) ::	(r) => ( a )	(l) => (b)
+D - (a b c) ::	(r) => (a b)	(l) => (c)
+
+(r#+ l#?) will match C and D
+A - (     ) ::	(r) => (   )	(l) => ( )
+B - (  a  ) ::	(r) => (   )	(l) => (a)
+C - ( a b ) ::	(r) => ( a )	(l) => (b)
+D - (a b c) ::	(r) => (a b)	(l) => (c)
+
+(r#+ l#.) will match C and D
+A - (     ) ::	(r) => (   )	(l) => ( )
+B - (  a  ) ::	(r) => (   )	(l) => (a)
+C - ( a b ) ::	(r) => ( a )	(l) => (b)
+D - (a b c) ::	(r) => (a b)	(l) => (c)
+
+
+#############################################
+#############################################
+#############################################
+
+((  fn:@ -> @ ) wrap
+ ((param_lst .
+  +@ (conds @ * => outs @ *))
+ ) => (param_lst -> (conds => (outs)) -> @)
+) -> @
+
+((a|) dup (.. => a)) -> @
+
+((fun b) foo
+ (dup . => b fun @)
+ (.   . => fun b)
+) -> @
+
+dup kung foo @ dup toe foo wrap @ @
+---
+kung dup @ dup toe foo wrap @ @
+kung kung dup toe foo wrap @ @
+```
+kung kung dup toe
+((fun b) -> (dup . => (b fun @)) (. . => (fun b))) -> @
+@
+```
+kung kung dup toe [->] @
+===
+kung kung (toe dup @)
+
+
+
+
+
+#############################################
+
+
+((copy_bottom @)
+ (bottom @ _ .. => bottom)
+) -> @
+
+
+
+
+((a b eq @ -> bool)
+:(b a => true)
+:(_ _ => false)
+) -> @
+
+((a  b  c 3eq @ -> bool)
+ (b: c: _ => true)
+ (    => false)
+) -> @
+
+
+((    a b eq @ -> bool)
+ (b @ a _ => true)
+ (_     _ => false)
+) -> @
+
+What do I do if I want an alias with its value compared to another argument?
+What happens with functions called on an empty stack?
+	`=>` is always required.
+	`(=> ... )` will only accept on an empty stack, if the function takes arguments.
+		In other words, a match arm must ignore each argument it takes with `_`
+	`(=> ... )` always matches if the function does not take arguments
+
+((    a b eq @ -> bool)
+ (v @ b _ => v v true)
+ (v @ _ _ => v v false) 
+) -> @
+
+match against:
+	(symbol | arg)
+
+(alias @)?
+
+name:type:value as short hand for ((name @ -> type) (=> value)) -> @
+
+So `x:int:3` is ((x @ -> int) (=> 3)) -> @ // ((-> int) x (=> 3)) -> @ // (x (-> int) (=> 3)) -> @
+`:int:3` enforces integer operations for the symbol `3`.
+
+name:type ((name @ -> type)) -> @ ???
+
+((      a b c d fn @ -> ty)
+ (z @ _ _ _ _ _ => out:ty)
+ (      _ _ _ _ => out:ty)
+) -> @
+
+( z (a b c d fn @ -> ty)
+  _ (_ _ _ _ => out:ty)
+    (_ _ _ _ => out:ty)
+) -> @
+
+(z |a b c d fn @ -> ty
+:_ |_ _ _ _ => out
+:  |_ _ _ _ => out
+) -> @
+
+( z |a b c d fn @ -> ty
+; _ |_ _ _ _ => out
+;   |_ _ _ _ => out
+;) -> @
+
+( z |a b c d fn @ -> ty; _ |_ _ _ _ => out; |_ _ _ _ => out) -> @
+
+(|a b eq @ -> bool;
+ |b _ => true;
+ |_ _ => false;
+ |_ _ => false;
+) -> @
+
+(|a b eq @ -> bool;|b _ => true;|_ _ => false) -> @
+
+((              copy_bottom @)
+ (bottom @ _ .. => bottom)
+) -> @
+
+((copy_bottom @) (bottom @ _ .. => bottom)) -> @
+
+(bottom _ | copy_bottom @; _ .. | => bottom;) -> @
+
+(bottom _ | copy_bottom @
+; _    .. | => bottom
+;) -> @
+
+
+===================================================
+((x a xxa @) (_ _ => x x a)) -> @     // x x a
+(|x a xxa @; |_ _ => x x a) -> @
+
+((a xxa @) (x @ _ _ => x a)) -> @     // x x a
+(x|a xxa @; _|_ => x a) -> @
+
+((xxa @) (x @ _ a @ _ => x x a)) -> @ // x a x x a
+(x a| xxa @; _ _| => x x a) -> @
+===================================================
+((x a xax @) (_ _ => x a x)) -> @ // x a x
+((a xax @) (x @ _ _ => a x)) -> @ // x a x
+((xax @) (x @ _ _ => x)) -> @     // x a x
+===================================================
+((x a axx @) (_ _ => a x x)) -> @ // a x x
+((a axx @) (x @ _ _ => x x)) -> @ // x a x x
+((axx @) (x @ _ _ => x x)) -> @   // x a x x
+===================================================
+
+
+((copy_bottom_to_top @) (bottom @ _ .. => bottom)) -> @
+(bottom .. | copy_bottom_to_top @
+; _ ..| => bottom
+) -> @
+
+((bottom stack move_bottom_to_top @) (_ .. => stack bottom)) -> @
+
+
+((stack topper copy_top_to_bottom @) (.. _ => top stack topper)) -> @
+
+
+((stack topper move_top_to_bottom @) (.. _ => topper stack)) -> @
+
+((  lst          stack copy_ffbl @)
+ ((first @ _ ..)  ..    => lst stack first)
+) -> @
+
+(  lst          ..| copy_ffbl @
+;(first @ _ ..) ..|  => first
+) -> @
+
+(( b_lst         stack  t_lst          move_lb_ft @)
+ ((.. bLast @ _)  ..   (tContent @ ..) => b_lst stack (bLast tContent)
+) -> @
+
+((b_lst stack t_lst move_lb_ft @)
+ ((.. bLast @ _) .. (tContent @ ..) => b_lst stack (bLast tContent))
+) -> @
+
+(    b_lst      .. |      t_lst      move_lb_ft @
+;(.. bLast @ _) .. | (tContent @ ..)  => (bLast tContent)
+) -> @
+
+(( (bF bB bLast) ?? (tCo) ) move_lb_ft
+ ( (_  _  _    ) || ( _ )  -> (bf bB _bLast
+
+
+
+
+
+((a b NAND @ -> <(0,1)>)
+ (1 1 => 0)
+ (_ _ => 0)
+) -> @
+
+([|a b] NAND @ -> <(0,1)>
+;[|1 1] => 0
+;_ => 1
+) -> @
+
+// Consumes a and b
+((a b) NAND
+ (1 1 => 0)
+ ( _  => 1)
+) -> @
+
+// Consumes b
+((a|b) NAND
+ (1|1 => 0)
+ ( _  => 1)
+) -> @
+
+// Consumes neither a nor b
+((a b | -> <(0,1)>) NAND
+ (1 1 | => 0)
+ ( _    => 1)
+) -> @
+
+((a b -> bool) eq
+ (b _ => true)
+ (    => false)
+) -> @
+
+_ = #
+
+((z | a b c d -> type) fname
+ (_ | # # # # => output) // z has a value // There is one item on the stack besides a,b,c,d
+ (_ | _ < _ = => output) // Unreachable, because z must have a value (), then there must be more that 4 items on the stack
+ (  | _ _ _ _ => output) // z does not have a value // The only items on the stack are a,b,c,d
+ (  | _ < _ _ => output) // z does not have a value // If there are three items on the stack, a takes the bottom
+ (  | _ < < < => output) // 
+) -> @
+
+// `A B eq @` yields `A false`
+((a|b -> . bool) eq
+ (.|a => true)
+ (.. => false)
+) -> @
+
+        0 -> `_`
+      0|1 -> `?` // See cdr/rest as example for why this is useful
+        1 -> `.`
+0 or more -> `*` // See cdr/rest as example for why this is useful
+1 or more -> `+`
+
+(    b_lst      .. |      t_lst      move_lb_ft @
+;(.. bLast @ _) .. | (tContent @ ..)  => (bLast tContent)
+) -> @
+
+
+(( b_lst  stk | t_lst) move_BL_FT
+ ((* L@?)  *  | (T@*) => b_lst (L T))
+) -> @
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,20 @@
+ordered vs unordered
+indexable and indexing
+dimensionality
+traversing functionality
+bounds
+production for implicit members of the order
+(surreal numbers and nimbers?)
+
+ternary order checking
+i.e.
+((a b) <=>
+ (a < b -> result if a is less than b)
+ (a = b -> result if a is equal to b)
+ (a > b -> result if a is greater than b)
+)
+OR
+((a b) foo
+ (b a --<> a < b --=> a = b -->> a > b)
+ (-> not orderable)
+)

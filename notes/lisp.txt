@@ -1,0 +1,140 @@
+// Obviously incomplete
+
+(((f b l)) lisp!
+ (((_f) b l) -> ((_f) lisp! @ b l) @ lisp!)
+ ((f b (_l)) -> (f (_r) lisp! @) @ lisp!)
+ ()
+)
+
+===========================
+
+
+
+A Dialect // NOT RATIFY
+---------
+() => ()
+(()) => ()
+(() 1 2 3) => (1 2 3)
+(+ 1 2 3) => 6
+
+(2 3 (+ 4 5)) -> (2 3 9) => 3 9 3 9
+
+(() 2 3 (+ 4 5)) -> (() 2 3 9) => (2 3 9)
+
+(+ 2 3 (+ 4 5)) -> (+ 2 3 9) => 14
+
+(+ 2 3 (4 5)) -> (+ 2 3 5 5 5 5) => 25
+
+(+ 2 3 (() 4 5)) -> (+ 2 3 (4 5)) => (9 10)
+
+(* (3 2)) -> (* 2 2 2) => 8
+
+
+===========================
+
+// Another incomplete lisp interpreter
+
+((((fe re) R) env) eval
+ ((quote   R) env -> (R) (((f r)) -> (-> f)) -> @@ @)
+ ((atom    R) env -> (R) (((f r)) -> (-> f)) -> @@ @ env eval @ (((lstc)) -> (() -> t) ((lstc) -> ()) (-> t)) -> @@ @)
+ ((eq      R) env -> (R) (((f r)) -> (-> f)) -> @@ @ env eval @ (R) (((f s b l)) -> (-> s)) -> @@ @ env eval @ ((x y) -> (y x -> t) (-> ())) -> @@ @)
+ ((car     R) env -> (R) (((f r)) -> (-> f)) -> @@ @ env eval @ (((f r)) -> (-> f)) -> @@ @)
+ ((cdr     R) env -> (R) (((f r)) -> (-> f)) -> @@ @ env eval @ (((f r)) -> (-> (r))) -> @@ @)
+ ((cons    R) env -> (R) (((f r)) -> (-> f)) -> @@ @ env eval @ (R) (((f s b l)) -> (-> s)) -> @@ @ env eval @ ((x (lstc)) -> (-> (x lstc))) -> @@ @)
+ ((cond    R) env -> (R) env ((((fa fr) r)) ->COND-> (() -> ) (((t fr) r) -> fr) (-> (r) COND @)) -> @@ @
+			((((fa fr) r) env cond) ->EVCON-> (-> ((fa env eval @ fr env eval @) @ (t r env cond EVCON @)) @ cond @)) -> @@ @)
+ (((         ) R) env -> (:err empty list cannot be cast to closure))
+ (((label  re) R) env -> )//
+ (((lambda re) R) env -> )//
+ (((fr     re) R) env -> )// first article of `e` is neither atomic nor a call to label or lambda is not a condition expressed in the interpreter
+ ((             ) env -> ( ))
+ ((_care       R) env -> )// first of `e` is atomic but not a primitive
+ ...
+) -> @
+
+===========================
+
+((x) quote (-> x)) -> @
+
+(((lstc)) atom
+ (()     ->  t)
+ ((lstc) -> ())
+ (       ->  t)
+) -> @
+
+((x y) eq
+ (y x ->  t)
+ (    -> ())
+) -> @
+
+(((F R)) car (->  F )) -> @
+(((F R)) cdr (-> (R))) -> @
+((x (lstc)) cons (-> (x lstc))) -> @
+
+((((FA FR) R)) cond
+ ((         ) ->   )
+ (((t  FR) R) -> FR)
+ (            -> (R) cond @)
+) -> @
+ 
+
+((lst) cadr  (-> lst cdr @ car @)) -> @
+((lst) caddr (-> lst cdr @ cdr @ car @)) -> @
+((lst) cdar  (-> lst car @ cdr @)) -> @
+
+(() list (-> () 
+	((w (lstc)) -LISTH->
+	 (w (lstc) -> (w lstc) LISTH @)
+	 (         -> (lstc))
+	) -> @@ @
+)) -> @
+
+((x) null.
+ (() -> t )
+ (   -> ())
+) -> @
+
+(((x) (y)) and.
+ ((x) (y) ->
+	(x @) (((lstc)) -> (-> lst)) -> @@ @ 
+	(y @) (((lstc)) -> (-> lst)) -> @@ @
+	and @
+ )
+ (t t -> t )
+ (    -> ())
+) -> @
+
+((x) not.
+ (t  -> ())
+ (() -> t )
+) -> @
+
+(((lstcA) (lstcB)) append. (-> (lstcA lstcB))) -> @
+
+(() pair. (-> ()
+	(((FA RA) (FB RB) (lstc)) -PAIRH->
+	 ((     ) (     ) (lstc) -> (lstc))
+	 ((FA   ) (     ) (lstc) -> (:err arguments must be of same length))
+	 ((     ) (FB   ) (lstc) -> (:err arguments must be of same length))
+     (                       -> (RA) (RB) (lstc (FA FB)) PAIRH @)
+	) -> @@ @
+)) -> @
+
+((x ((FF FR) R)) assoc.
+ (x  (        ) -> )
+ (FF ((x FR) R) -> FR)
+ (        -> x (R) assoc. @)
+) -> @
+
+
+===========================
+
+// Where Ratify's expressivity comes from
+// Note how all of the primitives of lisp are embedded within
+//  a function specification
+
+((a (F R)) foo
+ (F (a R) -> F (R))	// eq -> car cdr :: cond1
+ (a (   ) ->   (a))	// atom -> cons  :: cond2
+ (        -> (:err second argument is not a list))
+) -> @			// lambda :: quote (by default when there is no '@'. '@' is quoted by parens)

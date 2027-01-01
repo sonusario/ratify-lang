@@ -1,0 +1,294 @@
+// THE FOLLOWING IS NOT A PART OF RATIFY
+
+// Function definition => : [pattern][function-name]->[output] ;
+// Function call => [function-name] @
+
+// If a function call is not preceded by one of the functions matching patterns
+//   then the function name is removed from the stack and nothing else happens.
+
+// Example formatting
+//  [source code]
+//  ---
+//  [step] // 0 or more lines of process iterations
+//  ===
+//  [result]
+
+: 0 +1 -> 0 s ;
+: s +1 -> s s ;
+
+0 s s +1 @
+---
+===
+0 s s s
+
+
+// Addition is implemented by finding the 0 separating the 's's of two numbers and removing it
+  : s + -> + @ s ; // Pass the 's' through
+: s 0 + -> s ;     // Remove the 0
+
+0 s s 0 s s s + @
+---
+0 s s 0 s s + @ s
+0 s s 0 s + @ s s
+0 s s 0 + @ s s s
+===
+0 s s s s s
+
+
+// To duplicate a number, we need to generate an extra 's' for every 's' in the number.
+: s DUP -> DUP @ P @ s ; // Put down helper function P and retain the 's'
+: 0 DUP -> 0 0 ;         // DUP is done when it encounters a 0
+: s P -> P @ s ;         // P doesn't modify 's's, so we can just pass them through
+: 0 P -> s 0 ;           // P, when it encounters a 0, "hops" over it and puts down an 's'
+// So P is just one of the 's's to be duplicated, but it is not in the correct place
+//   until it places it prior to the 0 it is sitting behind.
+
+0 s s s DUP @
+---
+0 s s DUP @ P @ s
+0 s DUP @ P @ s P @ s
+0 DUP @ P @ s P @ s P @ s
+0 0 P @ s P @ s P @ s
+0 s 0 s P @ s P @ s
+0 s 0 P @ s s P @ s
+0 s s 0 s s P @ s
+0 s s 0 s P @ s s
+0 s s 0 P @ s s s
+===
+0 s s s 0 s s s
+
+
+// To multiply two numbers, we duplicate the first number n-1 times, where
+//   n is the second number. The result will be n copies of the first number,
+//   because the original first number is still on the stack. Then we sum them.
+: s * -> R @ SUM @ ;    // The first 's' is discarded because we only do n-1 DUPs
+: s R -> R @ DUP @ ;    // R will be used to produce DUPs for every 's' it encounters
+: 0 R ->           ;    // R is done when it encounters a 0
+:   s SUM -> SUM @ s ;  // SUM doesn't modify 's's, so we can just pass them through
+: s 0 SUM -> SUM @ s ;  // SUM removes 0 that are preceded by 's's, thus adding the numbers
+
+0 s s 0 s s s * @
+---
+0 s s 0 s s R @ SUM @
+0 s s 0 s R @ DUP @ SUM @
+0 s s 0 R @ DUP @ DUP @ SUM @
+0 s s DUP @ DUP @ SUM @
+0 s DUP @ P @ s DUP @ SUM @
+0 DUP @ P @ s P @ s DUP @ SUM @
+0 0 P @ s P @ s DUP @ SUM @
+0 s 0 s P @ s DUP @ SUM @
+0 s 0 P @ s s DUP @ SUM @
+0 s s 0 s s DUP @ SUM @
+0 s s 0 s DUP @ P @ s SUM @
+0 s s 0 DUP @ P @ s P @ s SUM @
+0 s s 0 0 P @ s P @ s SUM @
+0 s s 0 s 0 s P @ s SUM @
+0 s s 0 s 0 P @ s s SUM @
+0 s s 0 s s 0 s s SUM @
+0 s s 0 s s 0 s SUM @ s
+0 s s 0 s s 0 SUM @ s s
+0 s s 0 s s SUM @ s s
+0 s s 0 s SUM @ s s s
+0 s s 0 SUM @ s s s s
+0 s s SUM @ s s s s
+0 s SUM @ s s s s s
+0 SUM @ s s s s s s
+===
+0 s s s s s s
+
+
+// To check if a whole number is greater than, equal to, or less than another whole number,
+//   we "eat" away at the first number's "s"s until we reach a 0 or run out of "s"s from
+//   the second number. If we reach a 0, and have not run out of "s"s from the second number,
+//   then the first number is less than the second number. If we run out of "s"s from the
+//   second number, and there are still "s"s left in the first number, then the first number
+//   is greater than the second number. If we run out of "s"s from both numbers, then the
+//   numbers are equal.
+: s CMP -> CH @ E @ GEL? @ ;  // CH is the CMP helper. GEL? does the final comparison.
+: 0 CMP -> GEL? @ ;           // CMP removes the 0 from the second, not needing to put down CH or E (because there are no "s"s at the start if it begins with a 0)
+: s CH -> E @ ;               // CH replaces "s"s with "E"s
+: 0 CH -> ;                   // CH removes the 0 from the first number and is done
+: s E -> ;                    // E removes "s"s from the first number
+: 0 E -> < ;                  // E removes the 0 from the first number confirming that it is less than the second number
+: s GEL? -> C @ > ;           // If GEL? encounters a "s", then the first number is greater than the second number
+: 0 GEL? -> = ;               // If GEL? encounters a 0, then the numbers are equal
+: s C -> C @ ;                // C is the GEL? helper. C cleans up the remaining "s"s from the first number
+: 0 C -> ;                    // C removes the 0 from the first number and is done
+
+
+0 s s 0 s s s CMP @
+---
+0 s s 0 s s CH @ E @ GEL? @
+0 s s 0 s CH @ E @ E @ GEL? @
+0 s s 0 CH @ E @ E @ E @ GEL? @
+0 s s E @ E @ E @ GEL? @
+0 s E @ E @ GEL? @
+0 E @ GEL? @
+< GEL? @
+===
+<
+
+--------------------------------------------------------------------------------
+--------------------------------------------------------------------------------
+--------------------------------------------------------------------------------
+
+// Alternate definitions to enable the handling of negative numbers
+
+: - + -> ;
+: 0 + -> 0 + ;
+: + + -> + + ;
+
+: - - -> - - ;
+: 0 - -> 0 - ;
+: + - -> ;
+
+: - ADD -> ADD @ - @ ;
+: 0 ADD -> ;
+: + ADD -> ADD @ + @ ;
+
+: - SUB -> SUB @ + @ ;
+: 0 SUB -> ;
+: + SUB -> SUB @ - @ ;
+
+: - 0 SUM -> SUM @ - @ ;
+: 0 0 SUM -> 0 SUM @ ;
+: + 0 SUM -> SUM @ + @ ;
+: - SUM -> SUM @ - @ ;
+: 0 SUM -> ;
+: + SUM -> SUM @ + @ ;
+
+: - ZRO -> ZRO @ ;
+: 0 ZRO -> 0 ;
+: + ZRO -> ZRO @ ;
+
+: - MUL -> - MLH @ SUM @
+: 0 MUL -> ZRO @
+: + MUL -> + MLH @ SUM @
+
+: - NEG -> NEG @ + ;
+: 0 NEG -> 0 ;
+: + NEG -> NEG @ - ;
+
+: - MINUS -> MINUS @ - ;
+: 0 MINUS -> - 0 ;
+
+: 0 PLUS -> + 0 ;
+: + PLUS -> PLUS @ + ;
+
+: - DUP -> DUP @ MINUS @ - ;
+: 0 DUP -> 0 0 ;
+: + DUP -> DUP @ PLUS @ + ;
+
+: - 0 - MLH -> NEG @ ;
+: - 0 + MLH -> ;
+: 0 0 - MLH -> 0 ;
+: 0 0 + MLH -> 0 ;
+: + 0 - MLH -> NEG @ ;
+: + 0 + MLH -> ;
+: - MLH -> MLH @ DUP @ ;
+: + MLH -> MLH @ DUP @ ;
+
+0 + + 0 + + + SUB @
+---
+0 + + 0 + + SUB @ - @
+0 + + 0 + SUB @ - @ - @
+0 + + 0 SUB @ - @ - @ - @
+0 + + - @ - @ - @
+0 + - @ - @
+0 - @
+===
+0 -
+
+0 + + + 0 + + SUB @
+---
+0 + + + 0 + + SUB @ - @
+0 + + + 0 SUB @ - @ - @
+0 + + + - @ - @
+0 + + - @
+===
+0 +
+
+0 + + + 0 + + ADD @
+---
+0 + + + 0 + ADD @ + @
+0 + + + 0 ADD @ + @ + @
+0 + + + + @ + @
+0 + + + + + @
+===
+0 + + + + +
+
+0 + + + 0 - - ADD @
+---
+0 + + + 0 - ADD @ - @
+0 + + + 0 ADD @ - @ - @
+0 + + + - @ - @
+0 + + - @
+===
+0 +
+
+0 - - - 0 - - MUL @
+---
+0 - - - 0 - - MLH @ SUM @
+0 - - - 0 - MLH @ DUP @ SUM @
+0 - - - NEG @ DUP @ SUM @
+0 - - NEG @ + DUP @ SUM @
+0 - NEG @ + + DUP @ SUM @
+0 NEG @ + + + DUP @ SUM @
+0 + + + DUP @ SUM @
+0 + + DUP @ PLUS @ + SUM @
+0 + DUP @ PLUS @ + PLUS @ + SUM @
+0 DUP @ PLUS @ + PLUS @ + PLUS @ + SUM @
+0 0 PLUS @ + PLUS @ + PLUS @ + SUM @
+0 + 0 + PLUS @ + PLUS @ + SUM @
+0 + 0 PLUS @ + + PLUS @ + SUM @
+0 + + 0 + + PLUS @ + SUM @
+0 + + 0 + PLUS @ + + SUM @
+0 + + 0 PLUS @ + + + SUM @
+0 + + + 0 + + + SUM @
+0 + + + 0 + + SUM @ + @
+0 + + + 0 + SUM @ + @ + @
+0 + + + 0 SUM @ + @ + @ + @
+0 + + SUM @ + @ + @ + @ + @
+0 + SUM @ + @ + @ + @ + @ + @
+0 SUM @ + @ + @ + @ + @ + @ + @
+0 + @ + @ + @ + @ + @ + @
+0 + + @ + @ + @ + @ + @
+0 + + + @ + @ + @ + @
+0 + + + + @ + @ + @
+0 + + + + + + @
+===
+0 + + + + + +
+
+0 + + + 0 - - MUL @ // 3 * -2
+---
+0 + + + 0 - - MLH @ SUM @
+0 + + + 0 - MLH @ DUP @ SUM @
+0 + + + NEG @ DUP @ SUM @
+0 + + NEG @ - DUP @ SUM @
+0 + NEG @ - - DUP @ SUM @
+0 NEG @ - - - DUP @ SUM @
+0 - - - DUP @ SUM @
+0 - - DUP @ MINUS @ - SUM @
+0 - DUP @ MINUS @ - MINUS @ - SUM @
+0 DUP @ MINUS @ - MINUS @ - MINUS @ - SUM @
+0 0 MINUS @ - MINUS @ - MINUS @ - SUM @
+0 - 0 - MINUS @ - MINUS @ - SUM @
+0 - 0 MINUS @ - - MINUS @ - SUM @
+0 - - 0 - - MINUS @ - SUM @
+0 - - 0 - MINUS @ - - SUM @
+0 - - 0 MINUS @ - - - SUM @
+0 - - - 0 - - - SUM @
+0 - - - 0 - - SUM @ - @
+0 - - - 0 - SUM @ - @ - @
+0 - - - 0 SUM @ - @ - @ - @
+0 - - SUM @ - @ - @ - @ - @
+0 - SUM @ - @ - @ - @ - @ - @
+0 SUM @ - @ - @ - @ - @ - @ - @
+0 - @ - @ - @ - @ - @ - @
+0 - - @ - @ - @ - @ - @
+0 - - - @ - @ - @ - @
+0 - - - - @ - @ - @
+0 - - - - - @ - @
+0 - - - - - - @
+===
+0 - - - - - - // 3 * -2 = -6

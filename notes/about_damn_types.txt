@@ -1,0 +1,356 @@
+words, lists, and functions remain these three, but the greatest of these is functions
+
+<2023-03-15>
+// `type:name:value` Could constitute better visual organization as all items of
+// the same type would be lined up when grouped together.
+
+int:size:5
+int:height:7
+int:max:2
+
+vs
+
+size:int:5
+height:int:7
+max:int:2
+
+
+<2022-11-22>
+(name type value<s>) in general
+(name type name<s>) for listed parameters
+(name type) for functions and the like
+(() type value<s>) for anonymous data,
+	as naming doesn't push data to the stack
+type for anonymous function
+
+
+(x int 3) //int needs to be defined for this to work
+x // pushes x to the stack
+x. pushes 2 to the stack
+x: pushes int to the stack
+
+(first (((lst T f s b l))->(-> f)) ) //anon is just (((lst T f s b l))->(-> f))
+// first takes a list of type 'T', assigns it to "lst"
+// 		and assigns its values to 'f, 's', 'b', and 'l'
+
+(() (int) 1 3 2 4 5 7 6 8) first @
+---
+===
+1
+
+<2022-11-21>
+name:type'value
+: precedes the type
+. precedes the name
+' precedes the value
+
+x:int'3
+x'3:int
+int.x'3
+int'3.x
+3.x:int
+3:int.x
+
+.L.(f s b l):(int)'(0 1 2 3 4 5 6 7 8 9)
+
+<2022-11-11-pm>
+name<|:sub names>:<type|(type)>:value
+
+first:(:(f s b l):(T): -> f):T
+second:(:(f s b l):(T): -> s):T
+body:(:(f s b l):(T): -> (b)):(T)
+
+// A function named "first" that takes a list of type <T> and if valid returns element of type <T> otherwise return nothing (invalid when input is not a list)
+first:((T) -> T):((f s b l) -> f ())
+
+mt-first:(L:(f s b l):(T): -> T):(
+      ((              ) -> mt)
+	  (                 ->  f)
+)
+
+L:(f s b l):(int):(2 3 5 7 11 13 17 19 23)
+
+
+
+
+
+
+IDK
+
+
+(x:C -> xf:B)
+
+(x: :int 3)
+
+type binding indicated by :<type-name>
+variable binding indicated by <var-name>:
+value indicated by <value>
+
+in the above instance, x is the variable name, int is its type, and 3 is its value.
+presuming int has been defined, its requisite bounds will be applied to assess the value and restrict what the variable may interact with
+
+in the following instance, int is the variable name, 3 is its type, and x is its value.
+3 is not likely to be a defined type, so no type bounds will be applied to the value or the variable
+(x :3 int:)
+
+x:int:3
+
+L:(int->(int)) M:int:0
+----------------------
+    x:int:LM
+
+x @
+---
+===
+0:int
+
+L:A->B		M:A
+--------------- ->E
+       LM:B
+.
+
+
+
+
+
+
+
+
+
+<2022-11-11-am>
+name:type:value
+
+t:->:((a b)->(b))
+f:->:((a b)->(a))
+bool:::(t f)
+eq:->:((a b) -> bool (b a -> t) (-> f))
+
+flag:bool:t
+flag bool @
+---
+===
+bool
+
+flag:x:false
+flag bool @
+---
+===
+()
+
+zdigi:::(0)
+cdigi:::(1 2 3 4 5 6 7 8 9)
+digit:::(zdigi cdigi)
+ndigi:::(-> (- cdigi) -> -> @)
+int:::((v) ->
+	(digit ndigi)
+	(v -> v -> -> @)
+)
+
+
+<2022-11-10>
+name:type:value
+
+((a:T b:U) eqq
+ (b:U a:T -> eqtv)
+ (a:U b:T -> eqt)
+ (b:_ a:_ -> eqv)
+ (        -> neq)
+) -> @
+
+((v) :int
+ (  1 |  2 |  3 |  4 |  5 |  6 |  7 |  8 |  9 -> v:int)
+ ( -1 | -2 | -3 | -4 | -5 | -6 | -7 | -8 | -9 -> v:int)
+ (v -> v -> -> @ (((f s b l)) -> (-> (f _s) -> -> @ :int @ (b _l) -> -> @ :int @)) -> @ @)
+) -> @
+
+
+((n:int) :positiveInt
+ (0 -> x :int @)
+ (  -> n -> -> @ (((f r)) -> (- -> x :int @) (-> n :int @)) -> @ @)
+) -> @
+
+((v) :->
+ (0 1  2  3  4  5  6  7  8  9)
+ ( -1 -2 -3 -4 -5 -6 -7 -8 -9)
+ (v -> v -> -> @ (((f s b l)) -> (-> (f _s) -> -> @ :\ @ (b _l) -> -> @ :\ @)) -> @ @)
+) -> @
+
+-123 :int @
+---
+-123 -> -> @ (((f s b l)) -> (-> (f _s) -> -> @ :int @ (b _l) -> -> @ :int @)) -> @ @
+(- 1 2 3) (((f s b l)) -> (-> (f _s) -> -> @ :int @ (b _l) -> -> @ :int @)) -> @ @
+(- 1 2 3) [->] @
+(- 1) -> -> @ :int @ (2 3) -> -> @ :int @
+-1 :int @ (2 3) -> -> @ :int @
+[system-true] (2 3) -> -> @ :int @
+[system-true] 23 :int @
+[system-true] 23 -> -> @ (((f s b l)) -> (-> (f _s) -> -> @ :int @ (b _l) -> -> @ :int @)) -> @ @
+[system-true] 23 -> -> @ [->] @
+[system-true] (2) -> -> @ :int @ (3) -> -> @ :int @
+[system-true] 2 :int @ (3) -> -> @ :int @
+[system-true] [system-true] (3) -> -> @ :int @
+[system-true] [system-true] 3 :int @
+[system-true] [system-true] [system-true]
+===
+[system-true]
+
+((a:(af ab al) b:(bf bb bl)) add
+ (
+((a:int b:int) + (-> a rip @ b rip @ add @)) -> @
+
+<2022-11-03>
+name:type:value
+
+x:int:	//asks for the value
+x::5	//asks for the type(s)
+:int:5	//asks for the name(s)
+
+<2022-10-12>
+name:type:value
+
+((w) ->
+ (w -> \::)
+) ->::
+
+((cls:(_ ->)) ->
+ (-> a b c d e cls::
+
+<date>
+x : is short hand for
+(() -> (x)) -> @
+
+(a b c) is short hand for ??????
+((w) ->
+ (first -> a)
+ (body -> (b c))
+ (last -> c)
+ (eval -> (a b c) <eval>)
+) -> @
+
+more like
+(a b c) is short hand for
+(() -> ((a b c))) -> @
+
+
+
+<2022-07-26>
+name:type:value
+
+(() int (5)) or :int:5
+(() int (4)) or :int:4
+
+((a:int b:int) -> int (-> a b + @))
+
+((a:int b:int add:(int int -> int)) -> int
+ (-> a b add @)
+) -> @
+
+((a:_ b:_) -> bool
+ (b:: a:: -> :bool:true)
+ (        -> :bool:false)
+)
+
+((a:_ b:_) -> bool
+ (b:  a:  -> :bool:true)
+ (        -> :bool:false)
+)
+
+((a:_ b:_) -> bool
+ (b   a   -> :bool:true)
+ (        -> :bool:false)
+)
+
+((eq-val?:(_ _ -> bool) eq-type?:(_ _ -> bool) eq?:(_ _ -> bool)) -> _
+ (->
+    :int:3 :char:4 eq-val? -> @		=> false
+	:int:3 :char:4 eq-type? -> @	=> false
+	:int:3 :char:4 eq? -> @			=> false
+	
+	:int:3 :char:3 eq-val? -> @		=> true
+	:int:3 :char:3 eq-type? -> @	=> false
+	:int:3 :char:3 eq? -> @			=> false
+	
+	:int:3 :int:4 eq-val? -> @		=> false
+	:int:3 :int:4 eq-type? -> @		=> true
+	:int:3 :int:4 eq? -> @			=> false
+	
+	:int:3 :int:3 eq-val? -> @		=> true
+	:int:3 :int:3 eq-type? -> @		=> true
+	:int:3 :int:3 eq? -> @			=> true
+ )
+) -> @
+
+
+Type constraints are done logically
+(((f r) type) identify-element-as-type
+ (( ) _ ->)
+ ((f) _ -> ((f) type (true)) <- @)
+ (_   _ -> ((f) type (true)) <- @ (r) type identify-element-as-type @)
+) -> @
+
+(0 1 2 3 4 5 6 7 8 9) int identify-element-as-type @
+0 int @
+---
+===
+true
+
+An integer is a word that when ripped only contains digits existing in the set (0 1 2 3 4 5 6 8 9) with an optional proceeding '-'
+
+type-check-fn confirm-value(s) type <- @
+
+((x) ->
+ (john   -> true)
+ (jacob  -> true)
+ (jingle -> true)
+)
+
+true
+
+man <- @
+
+() man @
+
+(john jacob jingle)
+
+
+<2022-06-30>
+name:value:type
+
+  1 2 ((a b) -> (a b + @))
+((a b       add          ) -> (a b add -> @)) -> @
+
+((a:?:int b:?:int) add (a b + @ :int)) -> @
+(     int     int  ->            int)
+
+((a:?:int b:?:int) -> (a b :int+)) -> @
+((a:?:int b:?:int) -> ((a b) :(int+))) -> @
+((a:?:int b:?:str) -> (a b :{int str})) -> @
+((a:?:int b:?:str) -> ((a b) :([int|str]+)) -> @??? :(int str) :(int+ str+)
+
+(1 int) (2 int)
+(((a int) (b int)) -> (
+
+x:5:int
+---
+x: -> 5
+x:: -> int
+
+y:4:
+---
+y: -> 4
+y:: -> 
+
+
+x value
+((name attr) ->
+ (x value -> 5)
+ (x type -> int)
+) -> @
+---
+5
+
+:1:int :2:int ((a:_:int b:_:int) -> (:{ a: b: + @}:int)) -> @
+---
+---
+:3:int
+

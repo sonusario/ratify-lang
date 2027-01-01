@@ -1,0 +1,50 @@
+// Given "max" and "read_lines" which returns list<list<line>>, neither of which
+// are available functions.
+// E.G. "Hello world,\nand all\nits inhabitants" returns:
+//      ((Hello world,) (and all) (its inhabitants))
+// "read_lines" takes a tbd string format {<text>} for the path.
+
+// Define function solution for Advent of Code 2022 day one A
+// ----------------------------------------------
+// - If there are no lines left, return the max cals.
+// - If the line is empty keep the max cals or the current cals, which ever is greater,
+//      and reset current cals to 0, then continue.
+// - If the line is not empty, add the cals to the current cals and continue.
+(( (F R) mxc ctc ) aoc_d1a
+ ( (   ) mxc ctc -> mxc)
+ ((() R) mxc ctc -> (R) mxc ctc max @ 0 aoc_d1a @)
+ ( (F R) mxc ctc -> (R) mxc ctc F + @ aoc_d1a @)
+) -> @
+
+// Read lines from file onto the stack, set max cals to 0 and current cals to 0,
+// and call the solution function
+{./inputs/day_one_input.txt} read_lines @ 0 0 aoc_d1a @
+
+
+
+// --- Other examples for the solution ---
+
+
+
+// Has to compile anon function every time the function runs
+((lines) aoc_d1a (-> lines 0 0
+ (( (F R) mxc ctc ) ->
+  ( (   ) mxc ctc -> mxc)
+  ((() R) mxc ctc -> (R) mxc ctc max @ 0 \ @)
+  ( (F R) mxc ctc -> (R) mxc ctc F + @ \ @)
+ ) -> @ @)
+) -> @
+
+{./inputs/day_one_input.txt} read_lines @ aoc_d1a @
+
+// Compile anon function, use as input for another anon function which
+// compiles the "aoc_d1a" function composed with the compiled anon function
+(( (F R) mxc ctc ) ->
+ ( (   ) mxc ctc -> mxc)
+ ((() R) mxc ctc -> (R) mxc ctc max @ 0 \ @)
+ ( (F R) mxc ctc -> (R) mxc ctc F + @ \ @)
+) -> @
+
+((anon) -> (-> ((lines) aoc_d1a (-> lines 0 0 anon @)) -> @)) -> @ @
+
+{./inputs/day_one_input.txt} read_lines @ aoc_d1a @

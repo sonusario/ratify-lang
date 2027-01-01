@@ -1,0 +1,422 @@
+((prgrm) ratify ((*) => prgrm () ((fn) -> (.=>fn)) rtfy @ )) {
+    ((queue stack LUT) rtfy
+        (
+            ((params# fname# +#(conds#* => outs#*)) helpers#[_ {*}] -> @ qR#*) . (. . defs#+)
+            =>
+            (qR) stack ((fn) -> (fname => (params -> (conds => (outs))) helpers -> @ @) defs) rtfy @
+        )
+        (
+            (@ qR#*) (stk#*) .
+            =>
+            (qR) (stk LUT -> @ @) @ toq @ LUT rtfy @
+        )
+        (
+            (fn#(. -> +) help#[_ {*}] -> @ qR#*) (stk) (. . defs#+)
+            =>
+            (qR) stack LUT rtfy @
+        )
+        (
+            (fn#(. . +) help#[_ {*}] -> @ qR#*) . (. . defs#+)
+            =>
+            (qR) stack ((fn) -> fn help wrap @ defs) @ rtfy @
+        )
+    ) -> @
+
+    ((queue stack) toq ((q#*) (stk#* (out#*)) => (out q) (stk))) -> @
+
+    ((fn help) wrap
+     (
+        (params# fname# +#(conds#* => outs#*)) [_ {*}]
+        =>
+        (params fname (conds => (outs))) helpers -> @
+     )
+    ) -> @
+} -> @
+
+
+
+
+
+
+
+
+
+
+
+
+
+(() -> (=>)
+{
+    f#((q e d w) ->
+       ((-> @ r#*) .. => (r) e d w)
+    {})
+}) -> @
+
+
+
+
+
+
+
+
+
+(({
+    f#((q e d w) ->
+        ((-> @ r#*) .. => (r) e d w)
+    {})
+}) -> (=> () f f -> @ @)) -> @
+
+
+
+((q e d) ->
+ ((-> @ r#*) . => )   // define case
+ (. => f)   // catch case
+ {}         // helpers
+) -> @
+
+
+
+
+(() a (=>)) -> @
+
+
+
+
+
+((parameters {}) function_name
+ (conditions => outputs)                        // Match arm(s)
+ a{}                                             // Function specific scope(s)
+ b{}
+) -> @
+
+
+
+((q#(a# r*) {e#(s*) d#(p#(f) n#-> *#(c* z#=> o*) b#(.=>) g#h#{n*} u#i#{j*} )}) ->
+ (. => )
+) -> @
+
+
+
+((q e d)->(->=>)(.=>f){}) -> @
+abcdefghijklmnopqrstuvwxz...
+
+
+
+
+
+
+
+# $ : @ !
+
+name@value$;
+value $
+type :
+call 
+<sign/symbol type> !
+
+@#@$!:
+
+
+
+x#y#3$int:
+
+x @ => y
+y @ => 3
+3 @ => 3
+
+@#@$!:
+
+###$!:
+
+$#$$!:
+
+:#:$!:
+
+!#!$!:
+
+s#hello world$string:
+
+eq#((a# b#) -> () ())$fn:
+
+pragmatic - meta
+
+
+
+
+name:value:type;
+
+name::;
+:value:;
+::type;
+
+name:value:
+value:type;
+
+name::type;
+
+
+name:
+:value
+type;
+
+name:.:type;
+
+
+
+name@value$type;
+name@value$type;
+
+bool@{true false}$:;
+
+name#value$;
+
+
+b@[f$; t$;]$:;
+
+eq@((a@?; b@?; -> b$:;) ->
+    (b@$; a@$; => t$b;)
+    ( .    .   => f$b;)
+)$@;
+
+`x@3$int; x@$;` yields `3$int;`
+
+Alternatively
+
+`@x$3:int; @x$;` yields `$3:int;`
+
+@bool${$false; $true;}:+; // @x$true:bool; @bool; @;
+
+@eq$(( @a:T; @b:T; ->  :bool;) ->
+     ($@b;  $@a;   =>  $true;)
+     ( .     .     => $false;)
+):@@<T>;
+
+$@eq$(( @a:T; @b:T; ->  :bool;) -> // surrounding with `$` & `;` pushes a copy of eq's value to the stack
+      ($@b;  $@a;   =>  $true;)
+      ( .     .     => $false;)
+):<@T>;;
+ └► Which `$` would this belong to? The second one, because a nested scope is produced by `@`.
+
+@veq$(( @a:T;  @b:U; ->  :bool;) ->
+      ($@b:T; $@a:U; =>  $true;)
+      ( .      .     => $false;)
+):@@<T U>;
+
+@teq$(( @a:T;  @b:U; ->  :bool;) ->
+      ($@a:U; $@b:T; =>  $true;)
+      ( .      .     => $false;)
+):@@<T U>;
+
+`@x$3:int;` ~ `$((-> $:int;) (=> 3)):@@;`
+
+`$3:int; $4:int; $@eq; $@@;` yields `$false:bool;`
+
+$((@a:T; @b:T; -> $:bool;) ->
+     ($@b; $@a; =>  $true;)
+     (.   .   => $false;)
+):@@<T>;
+
+@sif$(
+    (@b$:bool; -> $:string;)
+    ($true; => $It was true:string;)
+    ($false; => $It was false:string;)0
+):???;
+
+```
+[You can find AT]@ name [the VALUE]$ value [of TYPE]: type;
+Thus `@x$3:int;` reads "You can find AT `x` the VALUE `3` of TYPE `int`."
+```
+
+```
+[You can find AT]@ name [of TYPE]: type [the VALUE]$ value;
+Thus `@x:int$3;` reads "You can find AT `x` of TYPE `int` the VALUE `3`."
+```
+
+```
+[of TYPE]: type [You can find AT]@ name [the VALUE]$ value;
+
+
+assume fn `print` is defined.
+```
+$(() -> (=>)):@@;
+```
+
+
+$(() -> (=> $@.#:string;; $@print; @;)):<>; @;
+
+
+Does asking for a value include the type? No
+
+
+
+###############################################################################
+###############################################################################
+
+@bool${$false; $true;}:+; // @x$true:bool; @bool; @;
+
+@eq$(( @a:T; @b:T; ->  :bool;) ->
+     ($@b;  $@a;   =>  $true;)
+     ( .     .     => $false;)
+):@@<T>;
+
+###############################################################################
+###############################################################################
+
+
+((x) (3) (int)) // hmmm maybe (@x$3:int) instead? // (x@3:int)
+
+((eq) ((a b -> bool) (b a => true) (. . => false)) (fn))
+
+bool@(false true):+;
+
+eq@(
+    (a@:T b@:T -> :bool)
+    (b@     .  =>  true)
+    ( .     .  => false)
+):<T>
+
+  (()(=>{.# \@}:$ ,@ @)):<> @
+--- STACK TRACE ---
+ {(()(=>{.# \@}:$ ,@ @)):<> \@}:$ ,@ @
+=== CONSOLE OUTPUT ===
+  (()(=>{.# \@}:$ ,@ @)):<> @
+ │       │  │  │  │  │  │   │
+ │       │  │  │  │  │  │   └► `@` call the function that is at the top of the
+ │       │  │  │  │  │  │      ... stack
+ │       │  │  │  │  │  │
+ │       │  │  │  │  │  └► `:<>` function type with no generic parameter types
+ │       │  │  │  │  │
+ │       │  │  │  │  └► `@` call the function that is at the top of the stack
+ │       │  │  │  │
+ │       │  │  │  └► `,@` get value of `,` (which is the print function) and
+ │       │  │  │     ... push it to the stack
+ │       │  │  │     
+ │       │  │  └► `:$` string type
+ │       │  │
+ │       │  └► `\@` escaped `@`
+ │       │
+ │       └► `.#` self-reference, where `#` is the path namespace qualifier
+ │
+ └► The lack of a leading alias (e.g. `[function name]@`) follow by the function
+    ... type `:<[generic type list]>` means that this gets pushed to the stack
+    ... as an anonymous function
+
+│  Alt + 179
+└► Alt + 192, Alt + 16
+
+  (()(=>{.# \@}:$ @)):<> @
+--- STACK TRACE ---
+ {(()(=>{.# \@}:$ @)):<>}:$ @
+=== CONSOLE OUTPUT ===
+  (()(=>{.# \@}:$ @)):<> @
+ │       │  │  │  │  │   │
+ │       │  │  │  │  │   └► `@` call the function
+ │       │  │  │  │  │
+ │       │  │  │  │  └► `:<>` function type with no generic parameter types
+ │       │  │  │  │
+ │       │  │  │  └► `@` calling on a string type prints it
+ │       │  │  │     
+ │       │  │  └► `:$` string type
+ │       │  │
+ │       │  └► `\@` escaped `@`
+ │       │
+ │       └► `.#` self-reference, where `#` is the path namespace qualifier
+ │
+ └► The lack of a leading alias (e.g. `[function name]@`) follow by the function
+    ... type `:<[generic type list]>` means that this gets pushed to the stack
+    ... as an anonymous function
+
+
+
+
+  (()(=>{.# \@} @)):<> @
+--- STACK TRACE ---
+ {(()(=>{.# \@} @)):<>}:$ @
+=== CONSOLE OUTPUT ===
+  (()(=>{.# \@} @)):<> @
+ │       │  │ │ │  │   │
+ │       │  │ │ │  │   └► `@` call the function
+ │       │  │ │ │  │
+ │       │  │ │ │  └► `:<>` function type with no generic parameter types
+ │       │  │ │ │
+ │       │  │ │ └► `@` calling on a string type prints it
+ │       │  │ │     
+ │       │  │ └► Values with no `:[type]` declaration can be inferred as a string type
+ │       │  │
+ │       │  └► `\@` escaped `@`
+ │       │
+ │       └► `.#` self-reference, where `#` is the path namespace qualifier
+ │
+ └► The lack of a leading alias (e.g. `[function name]@`) follow by the function
+    ... type `:<[generic type list]>` means that this gets pushed to the stack
+    ... as an anonymous function
+
+
+
+
+
+(() ->QUINE-> (-> QUINE -> @ ((x) -> (-> (x -> @ @))) -> @ @ -> -> -> @)) -> @ @
+
+
+main(s){printf(s="main(s){printf(s=%c%s%1$c,34,s);}",34,s);}    // C quine
+exec(s:='print("exec(s:=%r)"%s)')                               // Python quine
+print((_:='print((_:=%r)%%_)')%_)                               // Python quine
+(z=x=>alert(`(z=${z})()`))()                                    // JS quine
+(()(=>{.# \@}:str @)):<> @                                      // Ratify quine (proposed)
+(()(=>{.# \@}:$ @)):<> @                                        // If `:$` indicates a string type
+(()(=>{.# \@} @)):<> @                                          // Untyped values can be inferred as a string
+
+
+
+()
+((q@ {
+        e@(s@*)
+
+        d@(
+            p@(f@) *@(c@* => o@*) b@(.=>) h@{} i@{}
+        ):<>
+    }
+ )
+ (. {. .} =>)
+):<>
+
+()
+((q@ {e@(s@*) d@(p@() c@* b@(..=>) h@{} i@{}):<>})
+ ((-> @ r@*) => (r) e d .#i#w @)
+ (..=>)
+ h@{}
+ i@{
+    w@(...)
+ }
+):<>
+
+
+
+Hello\ World\n @ // Where `\ ` is the escape character for a space
+Hello\ World\n:str @
+
+{Hello World\n} @
+
+
+
+
+
+x@3:int
+
+y@(()(=> x@)):<>
+
+y@ @
+---
+
+
+
+
+(=>"{.}=>@@"@)=>@@
+ │  \ /     │ \ /│
+ │   Y      │  Y │
+ │   │      │  │ └► `@` call the function
+ │   │      │  └► `=>@` Compile the function
+ │   │      └► `@` calling a string prints it
+ │   └► `{` and `}` escape the string, `.` is self-reference for the function
+ └► The lack of a leading alias (e.g. `<function-name> @ => ...`) means that
+    ... this gets pushed to the stack as an anonymous function

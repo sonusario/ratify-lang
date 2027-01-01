@@ -1,0 +1,11 @@
+Superpositional function reference pointers whose results are sets
+
+For a set of database function this would mean that there is a set of functions for every row and field
+
+e.g. 4 rows and 5 fields nets you sixteen sets
+
+If every (row,field) is unique, then there are only sixteen data items total which can’t be compressed because of their uniqueness
+
+If every (row,field) is exactly the same, then every set contains 5 data items netting you 16*5 = 80 data items possibly compressible to a single row: 1*5 = 5 data items.
+
+Real world data would be messy...
