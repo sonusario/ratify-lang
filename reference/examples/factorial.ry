@@ -1,0 +1,19 @@
+//! # Factorial
+//!
+//! Shows how a context slot carries a result along, and how that lets a function start from
+//! the middle.
+
+/// Multiplies every number from `n` down to 1. The slot `acc` holds the product so far.
+/// The type of `n` rules out negative numbers, which would never get to 0.
+( n:[0 ..] <acc := 1> factorial @
+/// Nothing is left to multiply, so the product is the answer.
+; 0 -> acc
+/// Multiply by `n`, and go on with the next number down.
+; . -> n 1 - @ <n acc * @> factorial @
+) -> @
+
+5 factorial @
+
+// All it needs to know is in `n` and `acc`. After one step, 5! has 4 left to do and 5
+// already multiplied in, so this gives the same answer.
+4 <5> factorial @

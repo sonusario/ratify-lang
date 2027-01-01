@@ -1,0 +1,75 @@
+//! # Basics
+//!
+//! Small functions that other programs can build on. Forth has `dup` and `swap` built in.
+//! Here they are ordinary functions, because a head can name its inputs, and a result can
+//! use each name as often as it likes.
+
+( n=0 is_zero @ ? [true false] ) -> @
+
+/// Two copies of a value.
+( a dup @ -> a a ) -> @
+/// Two values, the other way round.
+( a b swap @ -> b a ) -> @
+
+/// Whether two values are the same.
+( a _=#a eq @ ? [true false] ) -> @
+( 1 1 nand @  ? [0 1] ) -> @
+
+/// Whether one number is less than another. It is at least as large, and not the same.
+( a b < @
+; _ _=#a     -> false
+; _ _:[#a ..] -> true
+; .          -> false
+) -> @
+
+/// The larger of two numbers.
+( a b max @
+; _ _:[#a ..] -> b
+; .           -> a
+) -> @
+
+( (_=..) list? @       ? [true false] ) -> @
+/// The first item of a list. Anything else is given back as it is.
+( w=(f _=..) first @   ? [f w] ) -> @
+/// A list without its first item.
+( w=(_ r=..) rest @    ? [(r) w] ) -> @
+/// Puts an item at the front of a list.
+( f w=(r=..) cons @    ? [(f r) ; f w] ) -> @
+/// The first item in a list of its own, so an empty list gives `()`. That way "nothing
+/// there" and "something there" never look alike.
+( w=(f=. _=..) maybe @ ? [(f) w] ) -> @
+
+/// For functions that can fail. They give `(ok value)` or `(error reason)`, and this hands the
+/// value to the next one. An error is passed on instead: `6 half @ half then @`.
+( result f then @
+; (_=ok value) _ -> value f @
+; .              -> result
+) -> @
+
+/// Moves items from the front of one list to the front of another.
+( from to onto @
+; (f r=..) (t=..) -> (r) (f t) onto @
+; .               -> to
+) -> @
+
+/// Moving a list onto an empty one turns it around.
+( w reverse @ -> w () onto @ ) -> @
+
+/// Whether a list reads the same both ways: its ends match, and the middle does too.
+( w palindrome? @
+; (_=.)         -> true
+; (q m=.. _=#q) ? [(m) palindrome? @ ; false]
+) -> @
+
+// The rest are for testing long loops and deep lists.
+
+( n=0 count-down @ ? [done ; n 1 - @ count-down @] ) -> @
+
+( x n wrap @
+; _ 0 ? [x ; (x) n 1 - @ wrap @]
+) -> @
+
+( x n unwrap @
+; _ 0   -> x
+; (y) _ ? [y n 1 - @ unwrap @ ; x]
+) -> @

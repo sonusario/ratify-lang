@@ -1,0 +1,170 @@
+//! # From the notes
+//!
+//! Functions that keep coming back in the notes, in the current syntax. They need
+//! `basics.ry` to be loaded first.
+
+// --- The whole stack -------------------------------------------------------
+
+/// Empties the stack. `_=..` in a head takes everything that is there, and a head on its
+/// own gives nothing back.
+( _=.. cls @ ) -> @
+
+/// The same, one value at a time, as in the README. `v=.` takes one value or none, and an
+/// arm with nothing before its `->` is for when there was none.
+( v=. cls-by-one @
+;   ->
+; _ -> cls-by-one @
+) -> @
+
+/// Whether the stack is empty. Everything that was there is put back.
+( all=.. mt_stk @ ; ? [true ; all false] ) -> @
+
+/// Adds a list of everything on the stack.
+( all=.. grab-stack @ -> all (all) ) -> @
+/// Prints the stack, and leaves it as it was.
+( all=.. print-stack @ -> (all \n) ! @ all ) -> @
+
+( bottom rest=.. copy_bottom_to_top @ -> bottom rest bottom ) -> @
+( bottom rest=.. move_bottom_to_top @ -> rest bottom ) -> @
+( rest=.. top    copy_top_to_bottom @ -> top rest top ) -> @
+( rest=.. top    move_top_to_bottom @ -> top rest ) -> @
+
+/// Moves the last item of the list at the bottom to the front of the list at the top.
+( low rest=.. top move_lb_ft @
+; (b=.. last) _=.. (t=..) -> (b) rest (last t)
+; .                       -> low rest top
+) -> @
+
+( a b over @ -> a b a ) -> @
+( a b dover2 @ -> a b a a ) -> @
+( x a xax @ -> x a x ) -> @
+
+// --- Logic, from NAND up ---------------------------------------------------
+
+( a NOT @ -> a a nand @ ) -> @
+( a b AND @ -> a b nand @ NOT @ ) -> @
+( a b OR @ -> a NOT @ b NOT @ nand @ ) -> @
+( a b XOR @ -> a b OR @ a b nand @ AND @ ) -> @
+
+/// The sum and the carry of two bits, or of two bits and a carry.
+( a b ADD @ -> a b XOR @ a b AND @ ) -> @
+( c a b FULL_ADD @ -> a b XOR @ c XOR @  a b XOR @ c AND @ a b AND @ OR @ ) -> @
+/// Adds two numbers of four bits, with the smallest bit first.
+( a0 a1 a2 a3 b0 b1 b2 b3 4BIT_ADD @
+-> a0 b0 ADD @ a1 b1 FULL_ADD @ a2 b2 FULL_ADD @ a3 b3 FULL_ADD @
+) -> @
+
+// --- Lists -----------------------------------------------------------------
+
+/// Takes the brackets off a list.
+( w=(items=..) rp @ ? [items ; w] ) -> @
+( x quote @ -> (x) ) -> @
+( x atom @
+; (_ _=..) -> false
+; .        -> true
+) -> @
+
+( a b concat @
+; (x=..) (y=..) -> (x y)
+; .             -> (a b)
+) -> @
+
+/// The result of the first pair whose question gives `true`: `(((1 1 eq @) same)) cond @`.
+( pairs cond @
+; ((question result) r=..) -> question @ result (r) cond-next @
+; .                        ->
+) -> @
+( answer result rest cond-next @
+; (_=true) _ _ -> result
+; .            -> rest cond @
+) -> @
+
+/// Uses a function on each item. The function is given by its name.
+( list f map @
+; (x r=..) _ -> (x f @) @ (r) f map @ concat @
+; .          -> ()
+) -> @
+
+/// Keeps the items that a function says `true` to. `kept` is a slot, and the second arm
+/// takes it apart to add an item.
+( list keep? <kept := ()> filter @
+; ()       _         -> kept
+; (x r=..) _ <(k=..)> -> (r) keep? <x (k) x keep? @ add-if @> filter @
+; .                  -> kept
+) -> @
+( x w=(k=..) _=true add-if @ ? [(k x) ; w] ) -> @
+
+/// Gives a value to one function after another: `5 (square dup) chain @`.
+( value steps chain @
+; _ (f r=..) -> value f @ (r) chain @
+; .          -> value
+) -> @
+
+/// Runs a row of functions on each item of a list: `(1 2 3) (dup *) map-all @`. Each item
+/// gets a stack of its own.
+( list fns <done := ()> map-all @
+; (x r=..) _ <(d=..)> -> (r) fns <(d) (x fns run-each @) @ concat @> map-all @
+; .                  -> done
+) -> @
+( fns run-each @
+; (f r=..) -> f @ (r) run-each @
+; .        ->
+) -> @
+
+/// Uses a function on every item of a list, and of the lists inside it.
+( tree f map-tree @ -> tree ( t \ @
+; ()       -> ()
+; (x r=..) -> x \ @ (r) \ @ put-first @
+; .        -> t f @
+) @ ) -> @
+( x list put-first @ ; _ (r=..) -> (x r) ; . -> (x list) ) -> @
+
+// --- Numbers ---------------------------------------------------------------
+
+( n square @ -> n n * @ ) -> @
+( n <acc := 1> fac @
+; 0 -> acc
+; . -> n 1 - @ <acc n * @> fac @
+) -> @
+
+/// Numbers as rows of `s`, as in the notes on Church encoding: `()` is 0 and `(s s)` is 2.
+( n suc @ -> (s) n concat @ ) -> @
+( a b plus @ -> a b concat @ ) -> @
+( a b star @
+; (_ r=..) _ -> (r) b star @ b plus @
+; .          -> ()
+) -> @
+
+/// Advent of Code 2022, day one: the largest group, where `()` stands between groups.
+( lines <most := 0 ; now := 0> aoc_d1a @
+; (() r=..) -> (r) <most now max @ ; 0> aoc_d1a @
+; (n r=..)  -> (r) <most ; now n + @> aoc_d1a @
+; .         -> most now max @
+) -> @
+
+// --- Functions that define functions ---------------------------------------
+
+/// A function used as a variable. `b @` gives the value, and `mod-b` changes it.
+( b @ -> 1 ) -> @
+( value mod-b @ -> ( b @ -> value ) -> @ ) -> @
+
+/// A function used as an object. It is given the name of a field. A pattern in an inner
+/// function is its own, so `_=make` is the word "make", while the `make` after it is filled in.
+( name make model year makeCar @
+->
+    ( field name @
+    ; _=make  -> make
+    ; _=model -> model
+    ; _=year  -> year
+    ; .       -> (name has no field) ?! @
+    ) -> @
+) -> @
+
+// --- Talking to someone ----------------------------------------------------
+
+/// Repeats each line that is typed, until there are no more.
+( echo @ -> {> } ! @ line ! @ echo-line @ ) -> @
+( typed echo-line @
+; _=end -> {bye\n} ! @
+; .     -> (typed \n) ! @ echo @
+) -> @

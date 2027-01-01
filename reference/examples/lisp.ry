@@ -1,0 +1,70 @@
+//! # The Roots of Lisp
+//!
+//! An interpreter for the Lisp in Paul Graham's "The Roots of Lisp", which is McCarthy's from
+//! 1960: `quote atom eq car cdr cons cond lambda label`. A Lisp program is a list, and so is a
+//! piece of Ratify data, so there is nothing to translate.
+//!
+//! It is kept as short as it can be while still being clear. What a wrong Lisp program does is
+//! not its concern.
+
+( x atom @     ; (_ _=..) ? [() t] ) -> @
+( a _=#a eq @             ? [t ()] ) -> @
+( l car @      ; (f _=..) ? [f ; ()] ) -> @
+( l cdr @      ; (_ r=..) ? [(r) ; ()] ) -> @
+( x l cons @   ; _ (r=..) ? [(x r) ; ()] ) -> @
+
+/// `env` is a function that gives the value of a name.
+( e env eval @
+; (_=quote x) _             -> x
+; (f:[atom car cdr] x) _    -> x env eval @ f @
+; (f:[eq cons] x y) _       -> x env eval @ y env eval @ f @
+; (_=cond (q a) r=..) _     -> q env eval @ ( v \ @ ; () -> (cond r) env eval @ ; . -> a env eval @ ) @
+/// `f` stands for this same expression again.
+; (_=label f l) _           -> l ( y \ @ ; _=#f -> e env eval @ ; . -> y env @ ) eval @
+; (_=lambda (x) b) _        -> ( v \ @ -> b ( y \ @ ; _=#x -> v ; . -> y env @ ) eval @ )
+/// A function of several inputs is one that gives a function of the rest.
+; (_=lambda (x r=..) b) _   -> (lambda (x) (lambda (r) b)) env eval @
+; (f a) _                   -> a env eval @ f env eval @ @
+; (f a r=..) _              -> ((f a) r) env eval @
+; .                         -> e env @
+) -> @
+
+( y nothing @ -> (y has no value) ?! @ ) -> @
+( e lisp @ -> e nothing eval @ ) -> @
+
+/// The same interpreter, written in the Lisp that it runs.
+( lisp-in-lisp @ -> (label eval (lambda (e env) (cond
+    ((atom e) (env e))
+    ((eq (car e) (quote quote)) (car (cdr e)))
+    ((eq (car e) (quote atom)) (atom (eval (car (cdr e)) env)))
+    ((eq (car e) (quote car))  (car  (eval (car (cdr e)) env)))
+    ((eq (car e) (quote cdr))  (cdr  (eval (car (cdr e)) env)))
+    ((eq (car e) (quote eq))   (eq   (eval (car (cdr e)) env) (eval (car (cdr (cdr e))) env)))
+    ((eq (car e) (quote cons)) (cons (eval (car (cdr e)) env) (eval (car (cdr (cdr e))) env)))
+    ((eq (car e) (quote cond)) (cond
+      ((eval (car (car (cdr e))) env) (eval (car (cdr (car (cdr e)))) env))
+      ((quote t) (eval (cons (quote cond) (cdr (cdr e))) env))))
+    ((eq (car e) (quote label))
+      (eval (car (cdr (cdr e)))
+            (lambda (y) (cond ((eq y (car (cdr e))) (eval e env))
+                              ((quote t) (env y))))))
+    ((eq (car e) (quote lambda)) (cond
+      ((atom (cdr (car (cdr e))))
+        (lambda (v) (eval (car (cdr (cdr e)))
+          (lambda (y) (cond ((eq y (car (car (cdr e)))) v)
+                            ((quote t) (env y)))))))
+      ((quote t) (eval (cons (quote lambda) (cons (cons (car (car (cdr e))) (quote ()))
+        (cons (cons (quote lambda) (cons (cdr (car (cdr e))) (cdr (cdr e)))) (quote ())))) env))))
+    ((atom (cdr (cdr e))) ((eval (car e) env) (eval (car (cdr e)) env)))
+    ((quote t) (eval (cons (cons (car e) (cons (car (cdr e)) (quote ()))) (cdr (cdr e))) env))))) ) -> @
+
+/// Runs a Lisp program on an interpreter that is itself a Lisp program.
+( e interpreter lisp-on @ -> (interpreter (quote e) (lambda (y) (quote no-value))) lisp @ ) -> @
+
+( join-lists @ -> ((label append (lambda (x y)
+    (cond ((atom x) y)
+          ((quote t) (cons (car x) (append (cdr x) y))))))
+  (quote (a b)) (quote (c d))) ) -> @
+
+join-lists @ lisp @
+join-lists @ lisp-in-lisp @ lisp-on @

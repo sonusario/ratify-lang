@@ -1,0 +1,38 @@
+//! # The smallest interpreters
+//!
+//! In "The Most Beautiful Program Ever Written", William Byrd shows a Lisp interpreter in
+//! Lisp with three cases: a name, a function of one input, and a call. Here it is in Ratify,
+//! then as Lisp in Lisp, and then for the same small part of Ratify.
+//!
+//! `env` is a function that gives the value of a name. A Lisp function becomes a Ratify one.
+
+( e env eval @
+; (_=lambda (x) body) _ -> ( v \ @ -> body ( y \ @ ; _=#x -> v ; . -> y env @ ) eval @ )
+; (f a) _               -> a env eval @ f env eval @ @
+; .                     -> e env @
+) -> @
+
+/// An `env` in which every name stands for itself.
+( y itself @ -> y ) -> @
+
+/// The same interpreter as a Lisp program. Without patterns, it has to take `e` apart by hand.
+( byrd-in-lisp @ -> (label eval (lambda (e env) (cond
+    ((atom e) (env e))
+    ((eq (car e) (quote lambda))
+      (lambda (v) (eval (car (cdr (cdr e)))
+        (lambda (y) (cond ((eq y (car (car (cdr e)))) v)
+                          ((quote t) (env y)))))))
+    ((quote t) ((eval (car e) env) (eval (car (cdr e)) env)))))) ) -> @
+
+/// Ratify in Ratify: a call, a function, and a word. The program uses the same stack as the
+/// interpreter, so `@` only has to be `@`.
+( code env run-small @
+; (_=@ r=..) _                   -> @ (r) env run-small @
+; ((x _=\ _=@ _=-> b=..) r=..) _ ->
+    ( v \ @ -> (b) ( y \ @ ; _=#x -> v ; . -> y env @ ) run-small @ ) (r) env run-small @
+; (w r=..) _                     -> w env @ (r) env run-small @
+; .                              ->
+) -> @
+
+(((lambda (x) (lambda (y) x)) a) b) itself eval @
+(b a ( x \ @ -> ( y \ @ -> x ) ) @ @) itself run-small @

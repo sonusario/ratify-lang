@@ -1,0 +1,45 @@
+//! # Text
+//!
+//! `{hi}` is a short way to write the list `(h i)`. A space is written `\s` outside text, so
+//! `{a b}` is `(a \s b)`. Everything that works on lists works on text.
+
+/// Moves items from the front of one list to the front of another.
+( from to onto @
+; (f r=..) (t=..) -> (r) (f t) onto @
+; .               -> to
+) -> @
+
+/// Turns a list around.
+( list backwards @ -> list () onto @ ) -> @
+
+/// Whether a list reads the same both ways.
+( list same-both-ways @
+; (_=.)         -> true
+; (q m=.. _=#q) ? [(m) same-both-ways @ ; false]
+) -> @
+
+{hello world} backwards @
+{racecar} same-both-ways @
+
+/// The digits. They are also what a number looks like when it is text.
+( digit @ -> [0 .. 9] ) -> @
+
+/// Splits text into the digits it starts with and what follows them.
+( text <found := ()> digits @
+; (d:digit r=..) -> (r) <found d push @> digits @
+; .              -> found text
+) -> @
+
+/// Puts an item at the end of a list.
+( list item push @ ; (l=..) _ ? [(l item) ; list item] ) -> @
+
+/// Puts two lists together.
+( a b join @ ; (x=..) (y=..) -> (x y) ; . -> a b ) -> @
+
+/// Letters to a word, or a word to its letters.
+( value letters @ -> value -> -> @ ) -> @
+
+{42 apples} digits @
+
+// `{42}` is text, so it has to become the word 42 before it can be added to.
+{total: } {42} letters @ 8 + @ letters @ join @
