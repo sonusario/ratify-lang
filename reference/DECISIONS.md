@@ -54,6 +54,12 @@ Older ideas are kept below until each one is adopted or dropped on purpose.
   a bare import would not allow it. Later, a library could declare a contract that allows
   shadowing when the types of the functions match, and anything else would need a "force"
   flag as well.
+- **Running calls at the same time.** The web page shows which calls have everything they need.
+  A call can run early if it takes nothing from under another `@`, and doesn't print, read or define
+  out of turn. What can't be seen from the line is a result that takes more than the function asked
+  for: the `+` in `( n f @ -> n + @ )` takes a second value from below. Either whatever runs calls in
+  parallel has to notice that and do the call again in its turn, or a function may not do it. Forbidding
+  it would also let a call be understood from its head alone. Open.
 - **Several patterns for one arm, and "starts with this text".** Open. What is known so far:
   - `;` isn't needed between the choices, because parentheses already group each one.
     `;` could still be allowed.

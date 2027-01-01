@@ -23,6 +23,10 @@
   --call: light-dark(#a85400, #ffb454);
   --text: light-dark(#0a7454, #6fd3ae);
   --wrong: light-dark(#b3261e, #ff8f86);
+  /* When a call can run. */
+  --next: light-dark(#15803d, #4ade80);
+  --now: light-dark(#d97706, #fbbf24);
+  --later: light-dark(#dc2626, #f87171);
   --code: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
 }
 * { box-sizing: border-box; }
@@ -93,7 +97,7 @@ h2 { font-size: 13px; margin: 0 0 8px; color: var(--quiet); font-weight: 600; }
 .scope summary:hover { background: var(--panel); }
 .scope span.name { display: inline-block; }
 .scope .covered summary { color: var(--quiet); text-decoration: line-through; }
-.scope .next { background: color-mix(in srgb, var(--call) 20%, transparent) !important; }
+.scope .next { background: color-mix(in srgb, var(--next) 24%, transparent) !important; }
 .scope pre {
   margin: 3px 0 8px; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.55;
   background: var(--panel); border: 1px solid var(--line); border-radius: 7px;
@@ -113,7 +117,21 @@ h2 { font-size: 13px; margin: 0 0 8px; color: var(--quiet); font-weight: 600; }
 }
 .steps li + li { border-top: 1px solid var(--line); }
 .steps li i { font-style: normal; color: var(--quiet); text-align: right; font-size: 12.5px; }
-.steps mark { background: color-mix(in srgb, var(--call) 20%, transparent); color: inherit; border-radius: 4px; padding: 1px 3px; margin: 0 -3px; }
+.steps mark, .legend mark {
+  --color: var(--next); background: color-mix(in srgb, var(--color) 24%, transparent); color: inherit;
+  border-radius: 4px; padding: 1px 3px; margin: 0 -3px; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.now { --color: var(--now) !important; } .turn { --color: var(--now) !important; } .later { --color: var(--later) !important; }
+mark.turn { background: none !important; outline: 1.5px dashed var(--color); outline-offset: -1px; }
+/* What a call takes has a line in the color of that call, one for each value. */
+.steps u, .legend u { --color: var(--next); text-decoration: underline 2px var(--color); text-underline-offset: 5px; text-decoration-skip-ink: none; }
+.steps u.turn { text-decoration-style: dashed; }
+/* An `@` that isn't marked is only part of a value. */
+.steps .at { color: var(--quiet); font-weight: 400; }
+.steps mark .at { color: inherit; font-weight: 700; }
+.steps li > * { line-height: 1.85 !important; }
+.legend { display: flex; flex-wrap: wrap; gap: 3px 16px; padding: 7px 14px; border-top: 1px solid var(--line); color: var(--quiet); font-size: 12.5px; }
+.legend mark { margin: 0 3px 0 0; font-family: var(--code); font-weight: 700; color: var(--ink); }
 .steps button:hover { background: var(--raised); }
 .steps.live li:not(:last-child) { opacity: .75; }
 .steps.live li:last-child { background: var(--raised); box-shadow: inset 3px 0 var(--main); }
@@ -152,6 +170,8 @@ h2 { font-size: 13px; margin: 0 0 8px; color: var(--quiet); font-weight: 600; }
 .go.stop { background: var(--wrong); }
 .debug { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
 .debug button { padding: 0 4px; }
+.icon { display: inline-flex; align-items: center; gap: 6px; }
+.icon svg { flex: none; }
 .other:disabled { opacity: .5; cursor: default; }
 .other { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
 
@@ -205,6 +225,7 @@ dialog a { color: var(--main); }
   .env.open summary { padding: 8px; }
 }
 @media (min-width: 861px) and (pointer: fine) { .keys { display: none; } }
+@media (max-width: 600px) { .icon span { display: none; } }
 @media (max-width: 400px) { header button { padding: 0 9px; } .go { padding: 0 13px; } }
 </style>
 </head>
@@ -242,6 +263,9 @@ dialog a { color: var(--main); }
     <textarea id="code" class="code" rows="1" aria-label="Ratify code" placeholder="2 3 + @"
       autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></textarea>
     <button class="other" id="end" type="button" hidden>End input</button>
+    <button class="other icon" id="reset" type="button" title="Clear everything: the stack, the functions and the loaded examples" aria-label="Reset">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2.3 6.2M4 5v6h6"/></svg><span>Reset</span>
+    </button>
     <button class="other" id="start" type="button" title="Go through it one call at a time (Ctrl+Enter)">Step</button>
     <button class="go" id="go">Run</button>
   </div>
@@ -264,7 +288,11 @@ dialog a { color: var(--main); }
   <div class="body">
     <p style="margin-top:0">Everything goes on the stack and stays there, until <code>@</code> calls what is on top.</p>
     <table id="syntax"></table>
-    <p><b>Steps.</b> Each line is the whole program at one moment: the stack, the next call, which is marked, and what is left to do. <b>Step</b> makes that call. <b>Over</b> also makes every call in its result. <b>Back</b>, or a tap on an earlier line, goes back.</p>
+    <p><b>Steps.</b> Each line is the whole program at one moment: the stack, the calls, and what is left to do. <b>Step</b> makes the next call. <b>Over</b> also makes every call in its result. <b>Back</b>, or a tap on an earlier line, goes back.</p>
+    <p><b>Colors.</b> Every value that a call will take has a line under it, in the color of that call.</p>
+    <div id="colors"></div>
+    <p>A call that takes nothing from under another <code>@</code> doesn't have to wait for it, so the two could run at the same time. An <code>@</code> without a color isn't a call: it is in a list that is only a value. If the list is run, by an <code>@</code> right after it, the calls in it have colors too, and only its brackets are underlined. Such a list has a stack of its own, so it can't take anything from outside.</p>
+    <p>The lines show the inputs that a function asks for. What it gives back can still take more from below, as in <code>( n f @ -&gt; n + @ )</code>.</p>
   </div>
 </dialog>
 
@@ -273,8 +301,8 @@ dialog a { color: var(--main); }
   <div class="body">
     <p style="margin-top:0">Ratify is a small language that is still being designed. Programs are written in postfix order, and functions choose what to do by matching patterns. This page runs its reference interpreter.</p>
     <p>Code runs in this browser and is not sent anywhere. Once the page has loaded, it also works without a connection.</p>
-    <p><a href="https://sonusario.github.io/">More projects by Sonusario</a></p>
-    <button class="other" id="reset" type="button">Start over</button>
+    <p><a href="https://github.com/sonusario/ratify-lang">Source on GitHub</a>, with a walkthrough of the interpreter<br>
+      <a href="https://sonusario.github.io/">More projects by Sonusario</a></p>
   </div>
 </dialog>
 
@@ -393,19 +421,47 @@ let live = null;        // the steps so far, while stepping
 let asking = null;      // the list that waits for its steps
 const lists = new Map(); // the list for each program that has ended, by its id
 
-function stepRow(number, [before, next, after], go) {
-  const code = make('span', {});
-  if (before) code.append(colored(before), ' ');
-  if (next) code.append(make('mark', {}, colored(next)), ' ');
-  code.append(colored(after));
-  if (!before && !next && !after) code.append(make('span', { class: 'sym' }, 'nothing left'));
+/** Draws a line: each call in the color that says when it can run, and under each value
+ *  a line in the color of the call that will take it. */
+function drawLine({ parts, calls }) {
+  const out = make('span', {});
+  let mark = null; // the call that is being drawn
+  let markOf = -1;
+  for (const [text, call, taker] of parts) {
+    const piece = taker < 0 ? colored(text) : make('u', { class: calls[taker] }, colored(text));
+    const space = out.hasChildNodes() ? ' ' : '';
+    if (call < 0) {
+      out.append(space, piece);
+    } else if (call === markOf) {
+      mark.append(' ', piece);
+    } else {
+      mark = make('mark', { class: calls[call], title: READY[calls[call]] }, piece);
+      out.append(space, mark);
+    }
+    markOf = call;
+  }
+  if (!parts.length) out.append(make('span', { class: 'sym' }, 'nothing left'));
+  return out;
+}
+
+const READY = {
+  next: 'Runs next',
+  now: 'Has all it takes, so it could run at the same time',
+  turn: 'Has all it takes, but it has to keep its place, because it prints, reads, defines, or needs a definition',
+  later: 'Takes what another call still has to give',
+};
+const legend = () => make('div', { class: 'legend' }, ...[['next', 'next'], ['now', 'could run now too'], ['turn', 'has to keep its place'], ['later', 'needs another result']]
+  .map(([kind, meaning]) => make('span', { title: READY[kind] }, make('mark', { class: kind }, '@'), meaning)));
+
+function stepRow(number, line, go) {
+  const code = drawLine(line);
   const parts = [make('i', {}, String(number)), code];
   return make('li', {}, go ? make('button', { type: 'button', title: `Go to step ${number}`, onclick: go }, ...parts) : make('div', {}, ...parts));
 }
 
 /** Adds the line where the program is now. After going back, the later ones are gone. */
 function showPlace({ step, line }) {
-  live ??= log.appendChild(make('div', { class: 'steps live' }, make('ol', {})));
+  live ??= log.appendChild(make('div', { class: 'steps live' }, make('ol', {}), legend()));
   const rows = live.firstChild;
   while (rows.lastChild && Number(rows.lastChild.dataset.step) >= step) rows.lastChild.remove();
   const row = stepRow(step, line, () => { if (paused) send('go_to', '', step); });
@@ -442,9 +498,8 @@ function fillSteps({ id, from, lines }) {
   asking = null;
   // A short list comes by itself, right after the program has ended.
   const comesItself = !list.querySelector('ol') && !list.open;
-  list.querySelector('ol')?.remove();
-  list.querySelector('.pages')?.remove();
-  list.append(make('ol', { tabindex: lines.length > 20 && '0', style: `--digits: ${Math.max(2, String(from + lines.length).length)}ch` }, ...lines.map((line, index) => stepRow(from + index, line))));
+  for (const old of list.querySelectorAll('ol, .pages, .legend')) old.remove();
+  list.append(make('ol', { tabindex: lines.length > 20 && '0', style: `--digits: ${Math.max(2, String(from + lines.length).length)}ch` }, ...lines.map((line, index) => stepRow(from + index, line))), legend());
   if (steps >= PAGE) {
     const last = steps - PAGE + 1;
     const to = (name, place, off) => make('button', { class: 'plain', type: 'button', disabled: off, onclick: () => askSteps(id, place) }, name);
@@ -462,13 +517,18 @@ function fillSteps({ id, from, lines }) {
 
 const worker = new Worker('worker.js');
 let examples = [];
+let firstTries = [];
 let busy = true;       // something is running
 let wantsLine = false; // and it waits for a line
 let paused = false;    // it is being stepped through, and waits for a button
+let undo = null;       // the button that brings back what was reset
 let ran = '';          // the code that ran last
 
 function send(act, text, ...numbers) {
   busy = true;
+  // Only the last reset can be undone, and only right after it.
+  undo?.remove();
+  undo = null;
   worker.postMessage({ act, text, numbers });
   // Short programs are done before anyone could press Stop.
   setTimeout(showState, 150);
@@ -490,7 +550,7 @@ worker.onmessage = ({ data }) => {
   if (paused) {
     showPlace(data);
     showStack(data.stack, data.depth ? 'Inner stack' : 'Stack', false);
-    showEnvironment(data.environment, data.line[1].replace(/ ?@$/, ''));
+    showEnvironment(data.environment, data.line.next);
   }
   if (data.status === 'ready') {
     if (asking) {
@@ -592,7 +652,8 @@ function start(data) {
       make('button', { class: 'plain', type: 'button', 'aria-label': `Source of ${name}`, onclick: () => showSource(name) }, 'Source'))));
 
   note('Type some Ratify below, or tap a line to run it.');
-  tries(data.firstTries);
+  firstTries = data.firstTries;
+  tries(firstTries);
   busy = false;
   showState();
   const saved = recall('loaded', []).filter(name => examples.some(example => example.name === name));
@@ -643,6 +704,7 @@ function showState() {
   go.classList.toggle('stop', busy && !wantsLine);
   $('end').hidden = !wantsLine;
   $('start').hidden = busy;
+  $('reset').hidden = busy;
   // The buttons stay while a step is being made, unless the program wants a line.
   const stepping = paused || Boolean(live) && !wantsLine;
   const focused = document.activeElement;
@@ -750,12 +812,25 @@ $('end').onclick = () => { wantsLine = false; send('end_input'); };
 $('clear').onclick = () => { if (!busy) send('clear_stack'); };
 $('reset').onclick = () => {
   if (busy) return;
-  $('about').close();
+  const old = [...log.childNodes];
+  const oldLists = [...lists];
   log.replaceChildren();
   lists.clear();
   printing = null;
-  note('Started over. The stack is empty and nothing is loaded.');
+  hint('');
   send('reset');
+  undo = make('button', { class: 'plain', type: 'button', onclick: () => {
+    if (busy) return;
+    log.replaceChildren(...old);
+    lists.clear();
+    oldLists.forEach(([id, list]) => lists.set(id, list));
+    printing = null;
+    scrollToEnd();
+    send('undo_reset');
+  } }, 'Undo');
+  note('Everything is cleared: the stack, the functions and the loaded examples. ', undo);
+  tries(firstTries);
+  code.focus({ preventScroll: true });
 };
 $('showFiles').onclick = () => openFiles(!$('files').classList.contains('open'));
 
@@ -779,6 +854,7 @@ const SYNTAX = [
   ['{oh no} ?! @', 'Stop with an error.'],
   ['// …   /* … */', 'Comments.'],
 ];
+$('colors').append(legend());
 $('syntax').append(...SYNTAX.map(([example, meaning]) => make('tr', {}, make('td', {}, colored(example)), make('td', {}, sentence(meaning)))));
 
 function showSource(name) {

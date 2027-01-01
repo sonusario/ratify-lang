@@ -26,7 +26,8 @@ It needs [Rust](https://rustup.rs) and nothing else. From this folder:
 | `cargo test --workspace` | run all tests, which takes about a minute |
 
 The web page has the same REPL, with examples to load and unload. It shows the stack and every
-function there is, and has a debugger that goes forward and back one call at a time. It is online at
+function there is, and has a debugger that goes forward and back one call at a time. Its colors say which calls could run
+at the same time. It is online at
 <https://sonusario.github.io/ratify-lang/>. To run your own, use a web server, because browsers
 don't run WebAssembly from a file:
 

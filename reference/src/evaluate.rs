@@ -17,6 +17,9 @@
 //! Context slots are the one thing that runs without an `@` of its own:
 //! `<2 3 + @>` becomes `<5>` before it reaches the stack.
 
+mod line;
+pub use line::{Line, Part, Ready};
+
 use crate::back::go_back;
 use crate::function::{
     find_types, is_context, is_nameless, name_in, parse_function, place_slots, Function, Value, NO_NAME,
@@ -597,26 +600,6 @@ impl Machine {
 // Watching it run
 // ---------------------------------------------------------------------------
 
-/// How many items a line shows on each side of the next call, and in one value.
-const LINE_ITEMS: usize = 150;
-
-/// A running program written as one line: the stack, then what is left to do.
-///
-///     3 factorial @
-///     3 3 1 - @ factorial @ * @
-///     3 2 factorial @ * @
-///
-/// Moving a value to the stack changes nothing here, so a line stands for many steps.
-pub struct Line {
-    pub before: String,
-    pub next: String, // the call that comes next, empty at the end
-    pub after: String,
-    /// The innermost stack by itself.
-    pub stack: Vec<String>,
-    /// How many lists and contexts the program is inside of.
-    pub depth: usize,
-}
-
 /// How much was left to do at some moment.
 pub struct Left {
     frames: usize,
@@ -652,12 +635,15 @@ impl Machine {
             None => !matches!(frame.kind, Kind::Context { .. }),
             Some(item) if item.token == Token::Symbol(Symbol::Call) => {
                 // `(1 2 + @) @` starts with what is in the list.
-                let starts_list = |value: &Value| !is_nameless(value)
-                    && inside(value, Bracket::Round).is_some_and(|list| split_sections(list).len() == 1);
-                !frame.stack.last().is_some_and(starts_list)
+                !frame.stack.last().is_some_and(|value| line::is_program(value))
             }
             Some(_) => false,
         }
+    }
+
+    /// Whether nothing is left to do.
+    pub fn is_at_end(&self) -> bool {
+        matches!(self.frames.as_slice(), [frame] if frame.to_do.is_empty())
     }
 
     /// What will be left once the next call is done, its own calls included.
@@ -670,81 +656,6 @@ impl Machine {
         let items = self.frames.last().expect("there is always a frame").to_do.len();
         self.frames.len() < left.frames || self.frames.len() == left.frames && items <= left.items
     }
-
-    /// The line, for a machine that is settled. Far parts of a long one are left out.
-    pub fn line(&self) -> Line {
-        let inner = self.frames.last().expect("there is always a frame");
-        let mut stack = &inner.stack[..];
-        let calls = inner.to_do.last().is_some_and(|item| item.token == Token::Symbol(Symbol::Call));
-        let ends_list = inner.to_do.is_empty() && matches!(inner.kind, Kind::List);
-        let mut next = String::new();
-        if calls {
-            next.push('@');
-            if let Some((name, others)) = stack.split_last().filter(|(target, _)| target.len() == 1) {
-                next = format!("{} @", write_start(name).0);
-                stack = others;
-            }
-        } else if ends_list {
-            next.push_str(") @");
-        }
-
-        // From the next call outwards, in both directions.
-        let (mut before, mut room) = (Vec::new(), LINE_ITEMS);
-        let (mut after, mut skip) = (Vec::new(), usize::from(calls));
-        for (index, frame) in self.frames.iter().enumerate().rev() {
-            let values = if index + 1 == self.frames.len() { stack } else { &frame.stack[..] };
-            for value in values.iter().rev() {
-                if room > 0 {
-                    let (text, length) = write_start(value);
-                    before.push(text);
-                    room = room.saturating_sub(length);
-                    if room == 0 {
-                        before.push("\u{2026}".into());
-                    }
-                }
-            }
-            let (open, close) = match &frame.kind {
-                Kind::List => ("(", &[Token::Close(Bracket::Round), Token::Symbol(Symbol::Call)][..]),
-                Kind::Context { done, .. } => {
-                    if room > 0 && !done.is_empty() {
-                        before.push(write_start(done).0);
-                    }
-                    ("<", &[Token::Close(Bracket::Angle)][..])
-                }
-                Kind::Program | Kind::Type(..) => ("", &[][..]),
-            };
-            if room > 0 && !open.is_empty() {
-                before.push(open.into());
-            }
-            if after.len() <= LINE_ITEMS {
-                let to_do = frame.to_do.iter().rev().skip(std::mem::take(&mut skip));
-                let items = to_do.flat_map(|item| unsealed(std::slice::from_ref(item)));
-                after.extend(items.take(LINE_ITEMS + 1 - after.len()).cloned());
-                if !(ends_list && index + 1 == self.frames.len()) {
-                    after.extend(close.iter().map(|token| Item::new(token.clone(), frame.at)));
-                }
-            }
-        }
-        before.reverse();
-        Line {
-            before: before.join(" "),
-            next,
-            after: write_start(&after).0,
-            stack: inner.stack.iter().map(|value| write_start(value).0).collect(),
-            depth: self.frames.len() - 1,
-        }
-    }
-}
-
-/// Writes items, but no more than fit in a line. Also gives how many there were.
-fn write_start(items: &[Item]) -> (String, usize) {
-    let mut start: Vec<Item> = unsealed(items).take(LINE_ITEMS + 1).cloned().collect();
-    let length = start.len();
-    if length <= LINE_ITEMS {
-        return (write(&start), length);
-    }
-    start.truncate(LINE_ITEMS);
-    (write(&start) + " \u{2026}", length)
 }
 
 /// Writes out a call with every slot filled, such as `<acc := 1> factorial @`.
@@ -1725,9 +1636,7 @@ mod tests {
             if machine.is_settled() && seen != Some(machine.changes()) {
                 seen = Some(machine.changes());
                 assert_eq!(seen, Some(lines.len()), "no line is skipped");
-                let Line { before, next, after, .. } = machine.line();
-                let next = if next.is_empty() { next } else { format!("[{next}]") };
-                lines.push([before, next, after].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" "));
+                lines.push(machine.line().text());
             }
             match machine.run(1) {
                 Ok(Progress::More) => {}
@@ -1753,7 +1662,7 @@ mod tests {
         assert_eq!(lines("5 ( n \\ @ -> n n ) @"), ["5 ( n \\ @ -> n n ) [@]", "5 5"]);
         // Looking up a type is part of the definition.
         assert_eq!(lines("( bool @ -> [t f] ) -> @ ( x:bool g @ -> x ) -> @ t g @").len(), 4);
-        assert_eq!(lines("line ! @ -> -> @"), ["line [! @] -> -> @", "{Ada} -> [-> @]", "Ada"]);
+        assert_eq!(lines("line ! @ -> -> @"), ["line [! @] -> -> @", "{Ada} [-> -> @]", "Ada"]);
         // The last line before an error is the one with the mistake.
         assert_eq!(lines("1 1 + @ x + @"), ["1 1 [+ @] x + @", "2 x [+ @]"]);
         // A long line is cut off on both sides.
@@ -1768,11 +1677,10 @@ mod tests {
             while !(machine.is_settled() && machine.changes() >= count && goal.as_ref().is_none_or(|goal| machine.has_reached(goal))) {
                 machine.run(1).unwrap();
             }
-            let Line { before, next, .. } = machine.line();
-            (format!("{before} [{next}]"), machine.changes(), machine.after_next_call())
+            (machine.line().text(), machine.changes(), machine.after_next_call())
         };
         let (line, _, left) = until(1, None);
-        assert_eq!(line, "4 [f @]");
+        assert_eq!(line, "4 [f @] 1 + @");
         let (line, changes, _) = until(2, Some(left));
         assert_eq!((line.as_str(), changes), ("24 1 [+ @]", 14));
     }

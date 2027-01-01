@@ -2,7 +2,7 @@
 //
 // All files of one version are fetched together and used together, so a new page
 // can never end up with an old interpreter. `build.sh` sets the version.
-const VERSION = '60d88a7b6b28';
+const VERSION = '8b602f481ab1';
 const PREFIX = 'ratify-'; // other apps on this domain share the cache storage
 const FILES = ['./', 'index.html', 'worker.js', 'ratify.wasm', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
