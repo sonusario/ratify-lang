@@ -1,0 +1,137 @@
+//! # Ratify's tokens, found by Ratify
+//!
+//! Splits Ratify source into tokens, the way `src/reader.rs` does. Each token is a list of its
+//! kind and its letters: `(word {dup})`, `(mark {@})`, `(symbol {.})`, `(text {hello})`, or
+//! `(error {...})`. A test compares the two on every example in this folder.
+
+/// What only divides tokens.
+( space @ -> [\s \n \t] ) -> @
+
+/// One letter that is a token by itself, and ends the word before it.
+( mark-letter @ -> [\( \) \[ \] \< \> \; \@ \: \= \#] ) -> @
+
+/// `<` and `>`, which are brackets unless `@` comes next.
+( angle @ -> [\< \>] ) -> @
+
+/// Words that mean something when they stand alone.
+( alone @ -> [{.} {..} {_} {?}] ) -> @
+
+/// Gives the tokens in some source.
+( code <done := ()> tokens @
+; ()                      -> done
+; (_:space r=..)          -> (r) <done> tokens @
+; (_=/ _=/ r=..)          -> (r) skip-line @ <done> tokens @
+; (_=/ _=* r=..)          -> (r) 1 skip-block @ done add-if-any @
+; (_=\{ r=..)             -> (r) 1 () read-text @ done add @
+; (_=\} r=..)             -> (r) (error {\} closes nothing}) done add @
+/// Longer marks come before the shorter ones that they start with.
+; (_=\< _=\= _=\> r=..)   -> (r) (word {<=>}) done add @
+; (_=\< _=\= r=..)        -> (r) (word {<=}) done add @
+; (_=\> _=\= r=..)        -> (r) (word {>=}) done add @
+; (_=\= _=\= r=..)        -> (r) (word {==}) done add @
+; (_=\< _=- _=\> r=..)    -> (r) (mark {<->}) done add @
+; (_=- _=\> r=..)         -> (r) (mark {->}) done add @
+; (_=\: _=\= r=..)        -> (r) (mark {:=}) done add @
+; (a:angle r=..)          -> (r) (r) skip-space @ a angle-token @ done add @
+; (m:mark-letter r=..)    -> (r) (mark (m)) done add @
+; (_ _=..)                -> code () read-word @ done add @
+; .                       -> done
+) -> @
+
+/// Puts a token at the end of those that are done, and goes on with the rest.
+( rest token done add @
+; _ _ (d=..) -> rest <(d token)> tokens @
+; .          -> done
+) -> @
+
+/// The same, but the token may be missing.
+( rest maybe done add-if-any @
+; _ (token) _ -> rest token done add @
+; .           -> rest <done> tokens @
+) -> @
+
+/// Decides what an angle is, by looking at what comes after it.
+( after angle angle-token @
+; (_=\@ _=..) _ -> (word (angle))
+; .             -> (mark (angle))
+) -> @
+
+( code skip-space @
+; (_:space r=..) -> (r) skip-space @
+; .              -> code
+) -> @
+
+( code skip-line @
+; (_=\n _=..) -> code
+; (_ r=..)    -> (r) skip-line @
+; .           -> code
+) -> @
+
+/// Skips `/* */`, which can hold more of its kind. Leaves `()`, or an error in a list.
+( code depth skip-block @
+; (_=* _=/ r=..) 1 -> (r) ()
+; (_=* _=/ r=..) _ -> (r) depth 1 - @ skip-block @
+; (_=/ _=* r=..) _ -> (r) depth 1 + @ skip-block @
+; (_ r=..) _       -> (r) depth skip-block @
+; .                -> () ((error {a comment is never closed}))
+) -> @
+
+/// Reads up to the `}` that ends a text.
+( code depth found read-text @
+; (_=\} r=..) 1 _          -> (r) (text found)
+; (_=\} r=..) _ (f=..)     -> (r) depth 1 - @ (f \}) read-text @
+; (_=\{ r=..) _ (f=..)     -> (r) depth 1 + @ (f \{) read-text @
+; (_=\\ _=n r=..) _ (f=..) -> (r) depth (f \n) read-text @
+; (_=\\ _=t r=..) _ (f=..) -> (r) depth (f \t) read-text @
+; (_=\\ _=s r=..) _ (f=..) -> (r) depth (f \s) read-text @
+; (_=\\ c r=..) _ (f=..)   -> (r) depth (f c) read-text @
+; (c r=..) _ (f=..)        -> (r) depth (f c) read-text @
+; .                        -> () (error {a text is never closed})
+) -> @
+
+/// The letters that end a word on their own.
+( ends-word @ -> [\s \n \t \( \) \[ \] \< \> \; \@ \: \= \# \{ \}] ) -> @
+
+/// Reads up to whatever ends a word. The slot remembers whether a `\` was used.
+( code found <kind := plain> read-word @
+; () _                      -> () found kind word-token @
+; (_:ends-word _=..) _      -> code found kind word-token @
+; (_=/ _:[/ *] _=..) _      -> code found kind word-token @
+; (_=- _=\> _=..) _         -> code found kind word-token @
+/// A backslash with nothing after it.
+; (_=\\) ()                 -> () (symbol {\\})
+; (_=\\ _:space r=..) ()    -> (r) (symbol {\\})
+; (_=\\ r=..) (f=..)        -> (r) escaped @ (f) attach @ <escaped> read-word @
+; (c r=..) (f=..)           -> (r) (f c) <kind> read-word @
+; .                         -> code (error found)
+) -> @
+
+/// Joins the letters that were escaped onto those found before.
+( new found attach @
+; (n=..) (f=..) -> (f n)
+; .             -> found
+) -> @
+
+( found kind word-token @
+; _:alone _=plain -> (symbol found)
+; .               -> (word found)
+) -> @
+
+/// What follows a backslash: gives the rest, and the letters that it stands for.
+( code escaped @
+; (_=s r=..)            -> (r) (\s)
+; (_=n r=..)            -> (r) (\n)
+; (_=t r=..)            -> (r) (\t)
+; (_=\< _=\= _=\> r=..) -> (r) {<=>}
+; (_=\< _=\= r=..)      -> (r) {<=}
+; (_=\> _=\= r=..)      -> (r) {>=}
+; (_=\= _=\= r=..)      -> (r) {==}
+; (_=\< _=- _=\> r=..)  -> (r) {<->}
+; (_=- _=\> r=..)       -> (r) {->}
+; (_=\: _=\= r=..)      -> (r) {:=}
+; (_=\. _=\. r=..)      -> (r) {..}
+; (_=/ _=/ r=..)        -> (r) {//}
+; (_=/ _=* r=..)        -> (r) {/*}
+; (c r=..)              -> (r) (c)
+; .                     -> code ()
+) -> @

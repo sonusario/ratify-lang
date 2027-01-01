@@ -1,0 +1,68 @@
+//! # Ratify that runs itself
+//!
+//! An interpreter for enough of Ratify to run its own source. That is: words, lists, `@`,
+//! functions with and without a name, `-> @`, and patterns with `x`, `_=word`, `_=#x`, `x=..`,
+//! `;` and lists of these.
+//!
+//! Every function takes one input, which is often a list of several things. A function has to have
+//! arms, and a list that is written in the program can't have a `;`. What this doesn't define,
+//! such as `+` and `?!`, comes from the Ratify underneath.
+
+/// The value of a name, in a list. `env` is `()` or `((name values) env)`. A word that isn't a
+/// name stands for itself.
+( c look @
+; (x ((_=#x v) _)) -> v
+; (x (_ env))      -> (x env) look @
+; (x _)            -> (x)
+; .                -> c
+) -> @
+
+/// Matches `(patterns values env)`. Gives an `env` with the new names, or `no`. After the pattern
+/// of an arm comes `->`, and then it gives what `run` needs for the result of that arm.
+( c match @
+; (() () env)                           -> env
+; ((_=-> b=..) _ env)                   -> ((b) env ())
+; ((_=_ _=#= _=## w ps=..) vs env)      -> (w env) look @ ( u \ @ ; (u) -> ((_=u ps) vs env) match @ ; . -> no ) @
+; ((_=_ _=#= w ps=..) (_=#w vs=..) env) -> ((ps) (vs) env) match @
+; (( ; ps=..) ( ; vs=..) env)           -> ((ps) (vs) env) match @
+; ((x _=#= _=#..) vs env)               -> ((x vs) env)
+; ((_=_ _=#= _=..) _ _)                 -> no
+; (((p=..) ps=..) ((v=..) vs=..) env)   -> ((p) (v) env) match @ ( m \ @ ; _=no -> no ; . -> ((ps) (vs) m) match @ ) @
+; (((_=..) _=..) _ _)                   -> no
+; ((x ps=..) (v vs=..) env)             -> ((ps) (vs) ((x (v)) env)) match @
+; .                                     -> no
+) -> @
+
+/// Goes from one arm to the next.
+( c skip @
+; ((_ r=..) s=..)   -> ((r) s) skip @
+; (( ; r=..) s=..)  -> ((r) s)
+; .                 -> (nothing-fits) ?! @
+) -> @
+
+/// Runs a list of code on the stack that is there.
+( c go @ ; (c=..) -> c ; . -> c ) -> @
+
+/// Fills in the names in some code, as Ratify does with the result of an arm. A function in it
+/// becomes a real one. `(code env done)` gives the code as a list, `(item env)` fills in one item,
+/// and `(arms name input env)` finds the arm for an input.
+( c run @
+; (((v n q=..) _=-> _=@ r=..) env o) -> ((v n q) env) run @ ( f \ @ ; . -> ((r) ((n f) env) o) run @ ) @
+; ((t r=..) env (o=..))              -> (t env) run @ ( x \ @ ; (x=..) -> ((r) env (o x)) run @ ; . -> x ) @
+; (_ _ o)                            -> o
+; ((v n _=@ ; as=..) env)            -> (( in \ @ ; . -> ((as) v in ((n ( \ )) env)) run @ go @ ))
+; ((l=..) env)                       -> (((l) env ()) run @) @
+; (x env)                            -> (x env) look @
+; ((as=..) v in env)                 -> ((v as) (in in) env) match @ ( m \ @
+    ; _=no -> ((as) v in env) skip @ run @
+    ; .    -> m run @ ) @
+; .                                  -> c
+) -> @
+
+( code self @ -> (code () ()) run @ go @ ) -> @
+
+(((a b) (c d)) ( v \ @
+  ; (() y)        -> y
+  ; ((x xs=..) y) -> ((xs) y) \ @ ( l \ @ ; (l=..) -> (x l) ; . -> l ) @
+  ; .             -> v
+  ) @) self @

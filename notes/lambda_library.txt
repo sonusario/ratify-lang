@@ -1,0 +1,41 @@
+Implements a "named" anonymous function. The function is given
+the temp name "-LG->" for the purpose of recursion, and the name cannot be
+used outside of the function.
+
+This function takes two lists. The first is expected to be a shorthand lambda
+expression, and the second list is a skeleton of an anonymous function spec.
+The function iterates over the first list, ensuring it has a valid structure,
+and if it does it will return a compilable form of the shorthand lambda
+expression to the stack.
+
+(((F     R) ((inputs) arrow (outputs))) -LG->
+ ((    ) ((inputs) arrow (outputs)) -> (NaVF))
+ ((-> R) ((inputs) arrow (outputs)) ->     ((inputs) arrow (outputs R)) -> @)
+ ((F  R) ((inputs) arrow (outputs)) -> (R) ((inputs F) arrow (outputs)) -LG-> @)
+) -> @
+
+
+Implements an anonymous function that takes the above function, as an argument
+for the parameter "LG", and returns a function to be defined called
+"lambda_gen". lambda_gen makes use of the above anonymous function.
+
+lambda_gen takes a list an ensures that it has three elements before it hands it
+off to the imported anonymous function.
+
+((LG) -> (->
+  (((F B L)) lambda_gen
+   ((     ) -> (NaVF))
+   ((F    ) -> (NaVF))
+   ((F   L) -> (NaVF))
+   (-> (F  B  L) ((      )   ->  (->     )) LG @)
+  ) -> @)
+) -> @ @
+
+honey (x -> x x) lambda_gen @ @
+---
+honey (x -> x x) (() -> (->)) <anon-fn> @ @
+honey (-> x x) ((x) -> (->)) <anon-fn> @ @
+honey ((x) -> (-> x x)) -> @ @
+honey <anon-fn'> @
+===
+honey honey

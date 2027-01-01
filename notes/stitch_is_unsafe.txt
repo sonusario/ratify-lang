@@ -1,0 +1,16 @@
+((n) square (n n * @)) -> @
+
+5 (s q u a r e) -> -> @ @
+---
+5 square @
+===
+25
+
+(((f r) cmd) of
+ ((f r) first)
+)
+
+LISTIFY
+
+(1 2 3)
+((f r) -> f) -> @ @

@@ -1,0 +1,13 @@
+[package]
+name = "ratify-reference"
+version = "0.1.0"
+edition = "2021"
+description = "Reference interpreter for Ratify."
+default-run = "ratify-reference"
+
+[lib]
+# The code in the comments is Ratify, and Rust would try to run it.
+doctest = false
+
+# Kept empty on purpose: no third-party code.
+[dependencies]

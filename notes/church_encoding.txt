@@ -1,0 +1,130 @@
+((w) cls (w -> cls @)) -> @
+
+Where () is 0
+     (s) is 1
+   (s s) is 2
+ (s s s) is 3
+etc.
+
+The successor function is define as:
+(((x)) s (-> (x s))) -> @
+
+The plus function, defined in terms of succession:
+(((a) (b)) + (->
+    (a) (s @)
+    (((s)) -> (-> b)) -> @
+)) -> @
+
+The multiplication function, defined in terms of plus:
+(((a) (b)) * (->
+    () ((a) + @)
+    (((s)) -> (-> b)) -> @
+)) -> @
+
+The exponentiation function defined in terms of multiplication:
+(((a) (b)) ** (->
+    (s) ((a) * @)
+    (((s)) -> (-> b)) -> @
+)) -> @
+
+
+
+The plus function alternatively defined as:
+(((a) (b)) plus (-> (a b))) -> @
+
+The multiplication function alternatively defined as:
+(((a) (b)) star (-> (a) (((s)) -> (-> (b))) -> @)) -> @
+
+
+// Further notes on encoding numbers as functions rather than lists of 's'
+
+(((lst)) 0 (-> ())) -> @
+(((lst)) 1 (-> (lst))) -> @
+(((lst)) 2 (-> (lst lst))) -> @
+(((lst)) 3 (-> (lst lst lst))) -> @
+
+(((lst)) s (-> (s lst))) -> @
+
+(((f r)) apply
+ ((   ) ->                )
+ (      -> f @ (r) apply @)
+) -> @
+
+((a b) add (-> (s) a @ (s) b @ apply @)) -> @
+((a b) mul (-> (s) a @ b @)) -> @
+((a b) exp (-> (s) (a) b @ apply @)) -> @
+
+cls @
+
+------------
+// The above apply handles the lack of an implicit function call, which forces explicit usage via `@`
+// The following avoids the use of apply, but requires new syntax for function calls.
+// Note calling an undefined word will return that word to the stack
+// The following utilizes @@ and \n@@. @@ is called from within a list of any depth.
+// Every pass over \n@@ will remove a `\` (so \\@@ becomes \@@ which becomes @@).
+
+((x f) 0 (-> x)) -> @
+
+// If successor returns a church numeral, which are functions, then it needs to return a function.
+
+((n) succ
+ (->
+	((x f) -> (-> x f n \\@@ f @)) -> \@@
+ )
+) -> @
+
+((x f) 1 (-> x f 0 succ @@ @@)) -> @ x f 1 @
+---
+((x f) 1 (-> x f 0 succ @@ @@)) -> ... x f 1 @
+((x f) 1 (-> x f ((x f) -> (-> x f 0 \@@ f @)) -> @@ @@)) -> ... x f 1 @
+((x f) 1 (-> x f [->] @@)) -> ... x f 1 @
+((x f) 1 (-> x f 0 @@ f @)) -> ... x f 1 @
+((x f) 1 (-> x f @)) -> ... x f 1 @
+x f 1 @
+x f @
+===
+x f
+
+((x f) 2 (-> x f 1 succ @@ @@)) -> @ x f 2 @
+---
+((x f) 2 (-> x f 1 succ @@ @@)) -> ... x f 2 @
+((x f) 2 (-> x f ((x f) -> (-> x f 1 \@@ f @)) -> @@ @@)) -> ... x f 2 @
+((x f) 2 (-> x f [->] @@)) -> ... x f 2 @
+((x f) 2 (-> x f 1 @@ f @)) -> ... x f 2 @
+((x f) 2 (-> x f @ f @)) -> ... x f 2 @
+x f 2 @
+x f @ f @
+x f f @
+===
+x f f
+
+
+((x f) 3 (-> x f 2 succ @@ @@)) -> @
+((a b) add (-> a succ b @)) -> @
+
+x f 2 3 add @ @
+--- [->] is used to indicate a defined anonymous function, and [->n->] is just to note that which church numeral that function represents
+x f 2 succ 3 @ @
+x f 2 succ @ succ @ succ @ @
+x f ((x f) -> (-> x f 2 \@@ f @)) -> @@ succ @ succ @ @
+x f [->3->] succ @ succ @ @
+x f ((x f) -> (-> x f [->3->] \@@ f @)) -> @@ succ @ @
+x f [->4->] succ @
+x f ((x f) -> (-> x f [->4->] \@@ f @)) -> @@ @
+x f [->5->] @ // The addition is complete here, and we call it on x f to see confirm it is correct
+x f [->4->] @@ f @
+x f [->3->] @@ f @ f @
+x f 2 @@ f @ f @ f @
+x f @ f @ f @ f @ f @
+x f f @ f @ f @ f @
+x f f f @ f @ f @
+x f f f f @ f @
+x f f f f f @
+===
+x f f f f f
+
+((x y) pair
+ (->
+	((z) -> (-> x y z @)) -> @
+ )
+) -> @

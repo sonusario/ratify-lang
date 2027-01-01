@@ -1,0 +1,12 @@
+[package]
+name = "ratify-web"
+version = "0.1.0"
+edition = "2021"
+description = "The Ratify interpreter for a web page."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Only the interpreter itself: no third-party code.
+[dependencies]
+ratify-reference = { path = "../reference" }

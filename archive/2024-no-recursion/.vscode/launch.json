@@ -1,0 +1,45 @@
+{
+    // Use IntelliSense to learn about possible attributes.
+    // Hover to view descriptions of existing attributes.
+    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "lldb",
+            "request": "launch",
+            "name": "Debug executable 'ratify_v0-1_simple'",
+            "cargo": {
+                "args": [
+                    "build",
+                    "--bin=ratify_v0-1_simple",
+                    "--package=ratify_v0-1_simple"
+                ],
+                "filter": {
+                    "name": "ratify_v0-1_simple",
+                    "kind": "bin"
+                }
+            },
+            "args": [],
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "type": "lldb",
+            "request": "launch",
+            "name": "Debug unit tests in executable 'ratify_v0-1_simple'",
+            "cargo": {
+                "args": [
+                    "test",
+                    "--no-run",
+                    "--bin=ratify_v0-1_simple",
+                    "--package=ratify_v0-1_simple"
+                ],
+                "filter": {
+                    "name": "ratify_v0-1_simple",
+                    "kind": "bin"
+                }
+            },
+            "args": [],
+            "cwd": "${workspaceFolder}"
+        }
+    ]
+}

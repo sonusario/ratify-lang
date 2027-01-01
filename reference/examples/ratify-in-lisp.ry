@@ -1,0 +1,50 @@
+//! # Ratify in Lisp
+//!
+//! The interpreter of `ratify.ry`, as a program for the Lisp in `lisp.ry`, which has to be loaded
+//! first. It runs the same part of Ratify, so that the two can be compared.
+//!
+//! Lisp has no `@` or `;` of its own, so the code it gets has a word for each symbol: `\@`, `\;`,
+//! `\->` and so on. Its stack is a list with the top first, and that is also what it gives.
+
+/// `run` has the code, the stack, and a function from a name to its values.
+( ratify-in-lisp @ -> ((lambda (bind onto) (label run (lambda (c s env) (cond
+    ((atom c) s)
+    ((eq (car c) (quote \;)) s)
+    ((eq (car c) (quote \@)) (run (cdr c) ((car s) (cdr s)) env))
+    ((atom (car c)) (run (cdr c) (onto (env (car c)) s) env))
+    ((eq (car (cdr (cdr (car c)))) (quote \@))
+      (run (cdr c) (cons (label self (lambda (s)
+        ((label try (lambda (arms) (cond
+           ((atom arms) (quote nothing-fits))
+           ((quote t) ((lambda (m) (cond
+              ((atom m) (try ((label skip (lambda (a) (cond
+                 ((atom a) a)
+                 ((eq (car a) (quote \;)) (cdr a))
+                 ((quote t) (skip (cdr a)))))) arms)))
+              ((quote t) (run (cdr m) (cdr s) (car m)))))
+            ((label match (lambda (ps vs env) (cond
+               ((atom ps) (cond ((eq vs (quote ())) (cons env (quote ()))) ((quote t) (quote ()))))
+               ((eq (car ps) (quote \->)) (cons env (cdr ps)))
+               ((eq (car (cdr ps)) (quote \=)) (cond
+                 ((eq (car (cdr (cdr ps))) (quote \..)) (cons (bind (car ps) vs env) (quote ())))
+                 ((eq (car (cdr (cdr ps))) (car vs)) (match (cdr (cdr (cdr ps))) (cdr vs) env))
+                 ((quote t) (quote ()))))
+               ((atom vs) (quote ()))
+               ((eq (car ps) (quote ())) (cond
+                 ((eq (car vs) (quote ())) (match (cdr ps) (cdr vs) env))
+                 ((quote t) (quote ()))))
+               ((atom (car ps)) (match (cdr ps) (cdr vs) (bind (car ps) (cons (car vs) (quote ())) env)))
+               ((cond ((atom (car vs)) (eq (car vs) (quote ()))) ((quote t) (quote t)))
+                 ((lambda (m) (cond ((atom m) m) ((quote t) (match (cdr ps) (cdr vs) (car m)))))
+                  (match (car ps) (car vs) env)))
+               ((quote t) (quote ())))))
+             arms (cons (car s) (quote ()))
+             (bind (car (car c)) (cons (car s) (quote ())) (bind (quote \\) (cons self (quote ())) env))))))))
+         (cdr (cdr (cdr (cdr (car c)))))))) s) env))
+    ((quote t) (run (cdr c) (cons (onto (run (car c) (quote ()) env) (quote ())) s) env))))))
+  (lambda (x v env) (lambda (y) (cond ((eq y x) v) ((quote t) (env y)))))
+  (label onto (lambda (from to) (cond ((atom from) to) ((quote t) (onto (cdr from) (cons (car from) to))))))) ) -> @
+
+( interpreter code on-lisp @ ->
+  (interpreter (quote code) (quote ()) (lambda (y) (cons y (quote ())))) lisp @
+) -> @

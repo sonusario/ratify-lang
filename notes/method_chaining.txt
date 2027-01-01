@@ -1,0 +1,8 @@
+messages (as-sequence (is-not-blank is-not-read and @) filter distinct sorted to-list) chain @
+
+(((f s      b  l)) chain
+ ((             ) ->                          )
+ ((f filter b _l) -> f filter @ (b _l) chain @)
+ ((f map    b _l) -> f map    @ (b _l) chain @)
+ ((f s      b  l) -> f      @ (s b _l) chain @)
+) -> @

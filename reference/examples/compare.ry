@@ -1,0 +1,37 @@
+//! # Comparing
+//!
+//! There are no comparison operators. "Is this number at least 1?" is the question "does it
+//! belong to `[1 ..]`?", and a pattern asks that like any other question.
+
+/// Puts a number into a list that is already in order.
+( item list insert @
+/// The first number is not larger, so the item goes somewhere after it.
+; _ (first:[.. #item] rest=..) -> (first) item (rest) insert @ join @
+; _ (all=..)                   -> (item all)
+; .                            -> list
+) -> @
+
+/// Puts two lists together.
+( a b join @ ; (x=..) (y=..) -> (x y) ; . -> a b ) -> @
+
+/// Sorts a list of numbers.
+( list <done := ()> sort @
+; (first rest=..) -> (rest) <first done insert @> sort @
+; .               -> done
+) -> @
+
+/// Gives a grade for a score. The ranges cover every score, so there is no catch-all.
+( score:[0 .. 100] grade @
+; _:[90 ..]     -> a
+; _:[80 .. 89]  -> b
+; _:[70 .. 79]  -> c
+; _:[.. 69]     -> c-minus
+) -> @
+
+/// If a program does need `true` or `false`, a comparison can give them.
+( n:[1 ..] positive @ ? [true false] ) -> @
+
+(3 1 4 1 5 9) sort @
+85 grade @
+12 grade @
+7 positive @

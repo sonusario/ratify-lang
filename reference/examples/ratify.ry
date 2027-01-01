@@ -1,0 +1,57 @@
+//! # Ratify in Ratify
+//!
+//! An interpreter for a part of Ratify that can do what "The Roots of Lisp" can: words, lists,
+//! and functions of one input with arms. The patterns are `x`, `_=word`, `r=..` at the end of a
+//! list, and lists of these. `\` is the function itself.
+//!
+//! Lisp in Lisp gets no patterns from the language, and neither does this one: `match` is where
+//! they are defined. Lists may hold names, but no `@` outside a function. `self.ry` has a larger
+//! part of Ratify, without that limit.
+
+/// Runs code, on the same stack as the interpreter. `env` gives the value of a word.
+( code env run @
+; (_=@ r=..) _    -> @ (r) env run @
+; (f=(v _=\ _=@ ; arms=..) r=..) _ ->
+    ( in \ @ -> in (arms ;) (v) (in) ( y \ @ ; _=\ -> (f) env run @ ; . -> y env @ ) match @ try @ )
+    (r) env run @
+; ((l=..) r=..) _ -> ((l) env run @) @ (r) env run @
+; (w r=..) _      -> w env @ (r) env run @
+; .               ->
+) -> @
+
+/// Runs the first arm that fits.
+( in arms env try @
+; _ (arm=.. ; rest=..) _ -> (arm) (in) env match @ ( m \ @
+    ; ((b=..) new) -> (b) new run @
+    ; .            -> in (rest) env try @
+    ) @
+; . -> (nothing fits in) ?! @
+) -> @
+
+/// Matches a row of patterns with a row of values. Gives an `env` with the new names, or `no`.
+/// After the pattern of an arm comes `->`, and then it gives the arm's result as well.
+( patterns values env match @
+; () () _                         -> env
+; (_=-> b=..) () _                -> ((b) env)
+; (_=_ _=#= w ps=..) (_=#w vs=..) _ -> (ps) (vs) env match @
+; (x _=#= _=#..) (vs=..) _        -> ( y \ @ ; _=#x -> vs ; . -> y env @ )
+; (_=_ _=#= _=..) _ _              -> no
+; ((p=..) ps=..) ((v=..) vs=..) _ ->
+    (p) (v) env match @ ( m \ @ ; _=no -> no ; . -> (ps) (vs) m match @ ) @
+; ((_=..) _=..) _ _               -> no
+; (x ps=..) (v vs=..) _           -> (ps) (vs) ( y \ @ ; _=#x -> v ; . -> y env @ ) match @
+; .                               -> no
+) -> @
+
+/// Outside every function, a word stands for itself.
+( y itself @ -> y ) -> @
+( code ratify @ -> code itself run @ ) -> @
+
+( join-lists @ -> (((a b) (c d)) ( v \ @
+  ; (() y)        -> y
+  ; ((x xs=..) y) -> ((xs) y) \ @ ( l \ @ ; (l=..) -> (x l) ; . -> l ) @
+  ; .             -> v
+  ) @) ) -> @
+
+join-lists @ @
+join-lists @ ratify @

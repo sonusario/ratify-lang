@@ -1,0 +1,42 @@
+VERY MUCH a rough draft AND unfiltered thought
+
+<2023-01-09>
+
+text:tag:class:id
+text:tag:class:
+text:tag::id
+
+:t::
+::c:
+:::i
+
+<yyyy-mm-dd>
+
+Row: () or ~()
+Col: {} or ~{}
+Box: []
+
+Layout of https://doc.rust-lang.org/stable/rust-by-example/:
+Yikes...
+{(Introduction)
+ (1. Hello World {})
+}
+(:<icon="hamburger"> :<icon="brush" :<icon="search"> "Rust by Example")
+[(Rust by Example):<h1>
+ (Rust:<href="rust-lang.org"> is a modern ...):<p>
+ (Rust by Example \(RBE\) is a collection ...):<p>
+ (Now let's begin!)
+ (Hello World:<href="..."> -  Start with ...):<ul>
+]
+{>}:<href="..." tooltip="Next chapter" text-align="center">
+
+
+OR
+
+More Yikes...
+{
+    <p>Introduction</p>
+    <ol>
+        (<li>1. Hello World</li> ~{<a class="toggle">❱</a>})
+    </ol>
+}

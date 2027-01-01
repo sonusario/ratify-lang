@@ -1,0 +1,24 @@
+@ :: runs the show
+tet :: (vif vit av cv -> vif vit av cv [built-in-if-eq] @ @) :: if cv == av then vit else vif
+def :: -> @ :: (in* -> fn_name -> out*) -> @
+ify :: sandbox
+
+
+PURIFY
+
+functions may only take one input and one output
+bool:::(:T:[t f] -> bool)
+is_zero:(:T:[0] -> bool):((n) -> t f)
+q is_zero @ 1 is_zero @ 0 is_zero @
+---
+f 1 is_zero @ 0 is_zero @
+f f 0 is_zero @
+===
+f f t
+
+prior to a definition every value has the following spec
+<self>:(-> <self>):(-> <self>)
+
+
+dup:(T -> (T)):(a -> (a a)) //No failure condition for generic :type:value
+swap:((T) -> (T)):((a b) -> (b a) ()) //failure on non-list input

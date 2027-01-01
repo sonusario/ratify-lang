@@ -1,0 +1,30 @@
+//! # Patterns
+//!
+//! One arm for each kind of pattern. The first one that matches is used.
+
+( digit @ -> [0 1 2 3 4 5 6 7 8 9] ) -> @
+( bool @ -> [true false] ) -> @
+
+/// Says what kind of value it was given.
+( x kind @
+; _=digit    -> the-word
+; d:digit    -> (digit d)
+; [a b]      -> (two-way a b)
+; (f=. r=..) -> (list first (f) others (r))
+; .          -> (other x)
+) -> @
+
+digit kind @
+3 kind @
+[true false] kind @
+(a b c) kind @
+() kind @
+12 kind @
+
+/// With a type on the input, the arms can be complete without a catch-all.
+( b:bool not @
+; _=true  -> false
+; _=false -> true
+) -> @
+
+true not @

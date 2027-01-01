@@ -1,0 +1,47 @@
+//! # Functions that go both ways
+//!
+//! With `<->` in place of `->`, a function can also be run backwards. `(results) name <-> @` finds
+//! every row of inputs that gives those results.
+
+( a b swap @ <-> b a ) -> @
+
+/// Going back through this asks whether two values are the same.
+( a dup @ <-> a a ) -> @
+
+/// Arithmetic goes back if one of the numbers is written out.
+( x line @ <-> x 9 * @ 160 + @ ) -> @
+
+( n next @ <-> (s n) ) -> @
+
+/// Adds nats such as `(s (s 0))`. Backwards, it finds every pair with this sum.
+( a b add @
+; 0 n       <-> n
+; (_=s m) n <-> m n add @ next @
+; .         ->  {add needs two nats} ?! @
+) -> @
+
+( x list put-first @
+; x (r=..) <-> (x r)
+; .        ->  {put-first needs a list} ?! @
+) -> @
+
+/// Joins two lists. Backwards, it finds every place to split one.
+( a b append @
+; () (ys=..)       <-> (ys)
+; (x xs=..) (ys=..) <-> x (xs) (ys) append @ put-first @
+; .                ->  {append needs two lists} ?! @
+) -> @
+
+/// Turns `((1 + 2) * 3)` into `(1 2 + 3 *)`. Backwards, it is a parser.
+( e postfix @
+; n:[..]          <-> (n)
+; (a op:[+ - *] b) <-> a postfix @ b postfix @ append @ (op) append @
+; .               ->  {postfix needs a sum} ?! @
+) -> @
+
+(1 2) swap <-> @
+(340) line <-> @
+((s (s 0))) add <-> @
+((a b c)) append <-> @
+((1 + 2) * (3 - 4)) postfix @
+((1 2 + 3 4 - *)) postfix <-> @

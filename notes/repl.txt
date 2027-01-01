@@ -1,0 +1,45 @@
+(() -> (-> (>>>\s) -> -> -> @ () -> -> -> @ -> -> -> -> @ \ (((r) fn) -> ((exit) fn -> ) (-> (r \n) -> -> -> @ fn -> @)) -> @ )) -> @
+
+(((r) fn) ->
+ ((exit) -> )
+ (-> (r \n) -> -> -> @ fn -> @)
+) -> @
+
+==============================
+
+Given fn () -> @ returns the fn result inside of () consider:
+
+((prgm) ratify (-> prgm ((fn) -> (fn -> fn)) () rtfy @)) -> @
+
+(( (pf ps pt pb pl) LUT (result) ) rtfy
+ ( (              ) LUT (result) -> (result))
+ ( (-> ->  @  _  _) LUT (result) -> (      pb _pl) LUT (result -> -> () -> @) @ reval @ rtfy @)
+ ( (() ->  @  _  _) LUT (result) -> (      pb _pl) LUT (result LUT -> @ @ ((x) -> (-> (x))) -> @ @) @ reval @ rtfy @) 
+ ( (->  @  _  _  _) LUT (result) -> (   pt pb _pl) LUT (result) define @ rtfy @)
+ ( ( @  _  _  _  _) LUT (result) -> (ps pt pb _pl) LUT (result LUT -> @ @) @ reval @ rtfy @)
+ ( ( _  _  _  _  _) LUT (result) -> (ps pt pb _pl) LUT (result pf) rtfy @)
+) -> @
+
+(( (pgrm) LUT ( rf rb (rl)) ) reval
+ ( (pgrm) LUT (_rf rb (rl)) -> (prgm rl) LUT (_rf rb     ))
+ ( (pgrm) LUT (_rf rb [rl]) -> (prgm   ) LUT (_rf rb [rl]))
+) -> @
+
+(( (lf ls lb ll) (rf rb (ff fs fb fl)) ) define
+ ( ( _  _  _  _) (                   ) -> (lf ls lb ll) ())
+ ( ( _  _  _  _) ( _  _ (ff -> fb fl)) -> (ff -> fb fl) -> @ ((anon) -> (-> (lf ls (anon -> anon () -> @) lb ll) (_rf rb anon))) -> @ @)
+ ( ( _  _  _  _) ( _  _ (ff fs fb fl)) -> (ff -> fb fl) -> @ ((anon) -> (-> (lf ls (  fs -> anon () -> @) lb ll) (_rf rb     ))) -> @ @)
+ ( ( _  _  _  _) ( _  _ [ff_fs_fb_fl]) -> [ff_fs_fb_fl] -> @ (lf ls lb ll) (_rf rb) get-definition @)
+) -> @
+
+
+(( (ff fs fb fl) LUT (result) ) get-definition
+ ( (ff -> fb fl) LUT (result) -> LUT (result (ff -> fb fl)))
+ ( (ff fs fb fl) LUT (result) -> LUT (result fs LUT () -> @ getdef @) @)
+ ( [ff_fs_fb_fl] LUT (result) -> LUT (result [ff_fs_fb_fl]))
+) -> @
+
+(( (first rest) ) getdef
+ ( (first     ) -> first)
+ ( (  _    _  ) -> first -> @)
+) -> @

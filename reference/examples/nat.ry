@@ -1,0 +1,25 @@
+//! # Counting numbers from nothing
+//!
+//! `plus` and `sum` need no catch-all, because their arms cover every value of the type.
+
+/// A nat is `0`, or `s` with a nat. So `(s (s 0))` is 2.
+( nat @ -> [0 (s n:nat)] ) -> @
+
+/// A list of nats is empty, or a nat followed by a list of nats.
+( nats @ -> [() (first:nat rest:nats)] ) -> @
+
+/// Adds two nats, by moving each `s` from the first to the second.
+( a:nat b:nat plus @
+; 0 _       -> b
+; (_=s n) _ -> n (s b) plus @
+) -> @
+
+/// Adds up a list of nats.
+( l:nats sum @
+; ()    -> 0
+; (f r) -> f r sum @ plus @
+) -> @
+
+// Two plus one, and the sum of one and two.
+(s (s 0)) (s 0) plus @
+((s 0) ((s (s 0)) ())) sum @

@@ -1,0 +1,177 @@
+((f) A
+ (data-from -> a)
+ (the-node-after -> C)
+) -> @
+
+((f) C
+ (data-from -> c)
+ (the-node-after -> )
+) -> @
+
+statement -> expression*;
+expression -> list | stack | word | call_phrase | ANON_FN;
+list -> "(" stack ")";
+stack -> statement;
+word -> symbol | string | IDENTIFIER;
+string -> "{" CHAR* "}";
+call_phrase -> list "@" | word "@" | ANON_FN "@";
+symbol -> "\" | "_" | "->" | "@";
+
+(() as-fn  (-> -> @)) -> @
+(() spec   (-> -> @)) -> @
+(() stitch (-> -> -> @)) as-fn @
+(() rip    (-> -> -> @)) as-fn @
+(() stdout (-> -> -> -> @)) as-fn @
+(() stdin  (-> -> -> -> @)) as-fn @
+(() ratify (-> -> -> -> -> @)) as-fn @
+(() mode   (-> -> -> -> -> -> @)) as-fn @
+((w) cls (w -> cls @)) as-fn @ @
+
+((a b) eq
+ (b a -> t)
+ (    -> f)
+) -> @
+
+
+
+
+
+
+((x y) := (-> (() x (-> y)) -> @)) -> @
+
+((x fn y) infix (-> x y fn @)) -> @
+
+a := 3 infix @ a @
+---
+a 3 := @ a @
+(() a (-> 3)) -> @ a @
+a @
+===
+3
+
+
+
+
+
+((? peach eq @ -> t)) ? @ => ((peach))
+((peach ? eq @ -> t)) ? @ => ((peach))
+((? peach eq @ -> f)) ? @ => ((_:!!peach))
+
+((a b) bNAND
+ (1 1 -> 0)
+ (    -> 1)
+) -> @
+
+((a b) NAND
+ (0 0 -> 1)
+ (0 1 -> 1)
+ (1 0 -> 1)
+ (1 1 -> 0)
+) -> @
+
+((? 0 bNAND @ -> 0)) ? @ => ((?))
+((? 0 bNAND @ -> 1)) ? @ => ((_))
+((? 1 bNAND @ -> 0)) ? @ => ((1))
+((? 1 bNAND @ -> 1)) ? @ => ((_))
+
+((? 0 NAND @ -> 0)) ? @ => ((?))
+((? 0 NAND @ -> 1)) ? @ => ((0) (1))
+((? 1 NAND @ -> 0)) ? @ => ((1))
+((? 1 NAND @ -> 1)) ? @ => ((0) (1))
+
+((? ? NAND @ -> 0)) ? @ => ((1 1))
+((? ? NAND @ -> 1)) ? @ => ((0 0) (0 1) (1 0))
+
+((? square @ -> 16)) ? @ => ((4))
+((? square @ -> 12)) ? @ => ((?))
+((? square @ ->  9)) ? @ => ((-3) (3))
+((? square @ ->  6)) ? @ => ((?))
+
+(
+ ( -3 square @ -> ?:x)
+ (?:x square @ -> ?:y)
+) ? @
+---
+===
+((9:x 81:y))
+
+(
+ (?:x square @ -> 6)
+ (6   square @ -> ?:y)
+) ? @
+---
+===
+((?:x 36:y))
+
+
+to rust
+fn nand(a: &str, b: &str, getting_spec: bool) -> String {
+    if getting_spec {
+        return format!("{a} {b} ((a b) NAND (1 1 -> 0) (-> 0))");
+    }
+    match (a, b) {
+        (a, b) if a == "1" && b == "1" => String::from("0"),
+        _ => String::from("1"),
+    }
+}
+
+
+
+
+for listed parameters, given (f (fd sd bd ld) b l) yields the following scope:
+[f_[]_b_l] -> the entire list
+f -> the first value of the list
+[fd_sd_bd_ld] -> the entire second value of the list
+_[fd_sd_bd_ld] -> the entire second value of list if there are more than two values in the list else VOID
+fd -> the first value of the inner list
+sd -> the second value of the inner list
+_sd -> the second value of the inner list if there are more than two values in the inner list else VOID
+bd -> the aggregate of values between the second value of the inner list and  the last value of the inner list
+ld -> the last value of the inner list
+_ld -> the last value of the inner list if there are more than two values in the inner list elst VOID
+b -> the aggregate of values between the second value of the list and the last value of the list
+l -> the last value of the list
+_l -> the last value of the list if there are more than two values in the list else VOID
+
+"classically"
+(q w e r t y)
+(((f s b l)) ->
+ (-> F:(f) S:(s) pS:(_s) B:(b) L:(l) pL:(_l))
+) -> @ @
+---
+===
+F:(q) S:(w) pS:(w) B:(e r t) L:(y) pL:(y)
+
+
+
+(q w e)
+(((f s b l)) ->
+ (-> F:(f) S:(s) pS:(_s) B:(b) L:(l) pL:(_l))
+) -> @ @
+---
+===
+F:(q) S:(w) pS:(w) B:() L:(e) pL:(e)
+
+
+
+(q w)
+(((f s b l)) ->
+ (-> F:(f) S:(s) pS:(_s) B:(b) L:(l) pL:(_l))
+) -> @ @
+---
+===
+F:(q) S:(w) pS:() B:() L:(w) pL:()
+
+
+
+(q)
+(((f s b l)) ->
+ (-> F:(f) S:(s) pS:(_s) B:(b) L:(l) pL:(_l))
+) -> @ @
+---
+===
+F:(q) S:() pS:() B:() L:(q) pL:()
+
+
+for `(() ratify (-> -> -> -> -> @)) -> @`
+Could introduce named environments (would these be namespaces??)

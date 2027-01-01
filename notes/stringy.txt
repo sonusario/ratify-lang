@@ -1,0 +1,20 @@
+{"a"b"c"}
+---
+===
+a"b"c
+
+(() name (-> {sonusario    })) -> @
+(() print(-> -> -> -> -> @)) -> @
+({Hello "@} username @ {", how are you doing today?}) @ print @
+---
+({Hello "@} {sonusario    } {", how are you doing today?}) print @
+===
+stack:
+console: Hello "@sonusario    ", how are you doing today?
+
+
+{", how are you doing today?} -> -> @ -> -> @
+--- //hmmmmmm?
+(\{ " , { } h o w { } a r e { } y o u { } d o i n g { } t o d a y ? \}) -> -> @
+===
+{", how are you doing today?}
