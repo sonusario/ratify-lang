@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Ratify</title>
+<meta name="description" content="Try Ratify, a small language built on a stack and pattern matching.">
+<meta name="theme-color" content="#1b2138">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<style>
+:root {
+  color-scheme: light dark;
+  --back: light-dark(#eceff6, #10131f);
+  --panel: light-dark(#ffffff, #191e2f);
+  --raised: light-dark(#f5f7fb, #222840);
+  --line: light-dark(#cdd4e4, #313957);
+  --ink: light-dark(#1b2138, #e6eaf7);
+  --quiet: light-dark(#566080, #9aa5c6);
+  --main: light-dark(#3048c9, #8fa2ff);
+  --on-main: light-dark(#ffffff, #10131f);
+  --call: light-dark(#a85400, #ffb454);
+  --text: light-dark(#0a7454, #6fd3ae);
+  --wrong: light-dark(#b3261e, #ff8f86);
+  --code: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--back); color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  display: grid; height: 100dvh;
+  grid-template: "top top top" auto "files log side" minmax(0, 1fr) "files entry side" auto / 270px minmax(0, 1fr) 290px;
+}
+button, textarea, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+code, pre, textarea, .code { font-family: var(--code); font-size: 14px; }
+:focus-visible { outline: 2px solid var(--main); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* ---- top ---- */
+header {
+  grid-area: top; display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px; padding-top: max(8px, env(safe-area-inset-top));
+  background: #1b2138; color: #fff;
+}
+header img { width: 28px; height: 28px; }
+header h1 { font-size: 17px; margin: 0 auto 0 0; letter-spacing: .01em; }
+header button { background: #2a3254; border: 0; color: #fff; border-radius: 7px; padding: 0 12px; min-height: 36px; }
+header button:hover { background: #384270; }
+header :focus-visible { outline-color: #8fa2ff; }
+
+/* ---- files ---- */
+.files { grid-area: files; overflow: auto; border-right: 1px solid var(--line); padding: 12px; }
+h2 { font-size: 13px; margin: 0 0 8px; color: var(--quiet); font-weight: 600; }
+.file { display: flex; align-items: center; border-radius: 9px; background: var(--panel); border: 1px solid var(--line); margin-bottom: 8px; }
+.file.on { border-color: var(--main); }
+.file > label { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; padding: 9px 11px; cursor: pointer; }
+.file input { accent-color: var(--main); width: 18px; height: 18px; margin: 2px 0 0; grid-row: span 2; }
+.file b { font-weight: 600; line-height: 1.35; }
+.file small { color: var(--quiet); font-size: 12.5px; }
+.file .plain { padding: 12px 11px; }
+.plain { background: none; border: 0; padding: 4px 0; color: var(--main); font-size: 13px; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---- log ---- */
+.log { grid-area: log; overflow: auto; padding: 14px 16px; overscroll-behavior: contain; }
+.log > * { max-width: 820px; margin: 0 auto 12px; }
+.ran { white-space: pre-wrap; overflow-wrap: anywhere; display: grid; grid-template-columns: auto 1fr; gap: 9px; }
+.ran::before { content: ">"; color: var(--quiet); }
+.out { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: -6px; padding-left: 18px; }
+.left { color: var(--text); }
+.note { color: var(--quiet); font-size: 14px; }
+.failed { color: var(--wrong); padding-left: 18px; margin-top: -6px; overflow-wrap: anywhere; }
+.failed mark { background: none; color: inherit; text-decoration: underline wavy; text-underline-offset: 4px; }
+.tries { display: flex; flex-wrap: wrap; gap: 7px; }
+.tries button {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; text-align: left;
+  padding: 8px 11px; font-family: var(--code); font-size: 13px; overflow-wrap: anywhere;
+}
+.tries button:hover { border-color: var(--main); }
+.sym { color: var(--quiet); white-space: nowrap; } .at { color: var(--call); font-weight: 700; } .txt { color: var(--text); }
+
+/* ---- environment ---- */
+.env { border-top: 1px solid var(--line); padding: 12px; overflow: auto; flex: 1; min-height: 0; }
+.env .head button { display: none; }
+.scope { margin-bottom: 14px; }
+.scope h3 { font-size: 13px; font-weight: 600; margin: 0 0 5px; }
+.scope summary, .scope span.name {
+  font-family: var(--code); font-size: 13.5px; overflow-wrap: anywhere; padding: 4px 8px; border-radius: 6px;
+}
+.scope summary { cursor: pointer; }
+.scope summary:hover { background: var(--panel); }
+.scope span.name { display: inline-block; }
+.scope .covered summary { color: var(--quiet); text-decoration: line-through; }
+.scope .next { background: color-mix(in srgb, var(--call) 20%, transparent) !important; }
+.scope pre {
+  margin: 3px 0 8px; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.55;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 7px;
+}
+.scope .why { margin: 3px 8px 0; color: var(--quiet); font-size: 13px; }
+
+/* ---- steps ---- */
+.steps { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; }
+.steps summary { padding: 8px 12px; cursor: pointer; color: var(--quiet); font-size: 14px; }
+.steps ol { list-style: none; margin: 0; padding: 0; max-height: 60dvh; overflow: auto; }
+.steps.live ol { max-height: none; overflow: visible; }
+.steps details > ol, .steps[open] ol { border-top: 1px solid var(--line); }
+.steps li > * {
+  display: grid; grid-template-columns: var(--digits, 2ch) minmax(0, 1fr); gap: 10px; width: 100%; text-align: left;
+  background: none; border: 0; padding: 5px 12px; font-family: var(--code); font-size: 13.5px;
+  line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.steps li + li { border-top: 1px solid var(--line); }
+.steps li i { font-style: normal; color: var(--quiet); text-align: right; font-size: 12.5px; }
+.steps mark { background: color-mix(in srgb, var(--call) 20%, transparent); color: inherit; border-radius: 4px; padding: 1px 3px; margin: 0 -3px; }
+.steps button:hover { background: var(--raised); }
+.steps.live li:not(:last-child) { opacity: .75; }
+.steps.live li:last-child { background: var(--raised); box-shadow: inset 3px 0 var(--main); }
+.pages { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 5px 12px; border-top: 1px solid var(--line); }
+.pages button { padding: 8px 0; }
+.pages button:disabled { color: var(--quiet); text-decoration: none; cursor: default; }
+
+/* ---- stack ---- */
+.side { grid-area: side; border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.stack { padding: 12px; overflow: auto; display: flex; flex-direction: column; flex: 0 1 auto; max-height: 45%; min-height: 92px; }
+.side .head { display: flex; justify-content: space-between; align-items: baseline; }
+.stack ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.stack li {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px;
+  font-family: var(--code); font-size: 13.5px; overflow-wrap: anywhere; max-height: 9em; overflow: auto;
+}
+.stack li:first-child { border-color: var(--main); }
+.empty { color: var(--quiet); font-size: 14px; margin: 0; }
+
+/* ---- entry ---- */
+.entry { grid-area: entry; border-top: 1px solid var(--line); background: var(--raised); padding: 8px 12px max(10px, env(safe-area-inset-bottom)); }
+.entry > * { max-width: 820px; margin-inline: auto; }
+.hint { font-size: 13px; color: var(--quiet); margin-bottom: 6px; }
+.keys { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 7px; scrollbar-width: none; }
+.keys button {
+  flex: 0 0 auto; min-width: 38px; min-height: 36px; padding: 0 9px; border-radius: 7px;
+  background: var(--panel); border: 1px solid var(--line); font-family: var(--code); font-size: 15px;
+}
+.row { display: flex; gap: 8px; align-items: flex-end; }
+.row textarea {
+  flex: 1; min-width: 0; resize: none; max-height: 34dvh; font-size: 16px; line-height: 1.45;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px;
+}
+.row textarea:focus-visible { outline-offset: -1px; }
+.go { min-height: 44px; padding: 0 17px; border: 0; border-radius: 9px; background: var(--main); color: var(--on-main); font-weight: 600; }
+.go.stop { background: var(--wrong); }
+.debug { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
+.debug button { padding: 0 4px; }
+.other:disabled { opacity: .5; cursor: default; }
+.other { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
+
+/* ---- dialogs ---- */
+dialog {
+  border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink);
+  width: min(720px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0;
+}
+dialog[open] { display: flex; flex-direction: column; }
+dialog::backdrop { background: rgb(8 11 24 / .55); }
+dialog .bar { display: flex; align-items: center; gap: 10px; padding: 11px 15px; border-bottom: 1px solid var(--line); }
+dialog .bar h2 { margin: 0 auto 0 0; font-size: 16px; color: var(--ink); }
+dialog .bar button { min-height: 36px; padding: 0 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
+dialog .body { overflow: auto; padding: 14px 16px; }
+dialog pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.55; }
+table { border-collapse: collapse; width: 100%; }
+td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+td:first-child { font-family: var(--code); font-size: 13px; width: 47%; overflow-wrap: anywhere; }
+dialog a { color: var(--main); }
+
+.show-files { display: none; }
+@media (max-width: 860px) {
+  body { grid-template: "top" auto "log" minmax(0, 1fr) "stack" auto "env" auto "entry" auto / minmax(0, 1fr); }
+  .show-files { display: block; }
+  .files {
+    grid-area: 2 / 1 / 6 / 2; z-index: 2; background: var(--back); border: 0; display: none;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .files.open { display: block; }
+  .log { padding: 12px; }
+  .side { display: contents; }
+  .side .head { flex: 0 0 auto; gap: 9px; align-items: center; }
+  .side h2 { margin: 0; }
+  .stack { grid-area: stack; min-height: 0; max-height: none; overflow: hidden; border-top: 1px solid var(--line); flex-direction: row; align-items: center; gap: 9px; padding: 7px 12px; }
+  .stack ol { flex-direction: row; overflow-x: auto; flex: 1; scrollbar-width: none; }
+  .stack li { flex: 0 0 auto; max-width: 70vw; max-height: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 4px 9px; }
+}
+@media (max-width: 860px) {
+  .env .head button { display: block; }
+  .env .head { margin-bottom: 10px; }
+  /* A row of names, until it is opened. */
+  .env:not(.open) { grid-area: env; display: flex; align-items: center; gap: 9px; padding: 5px 12px; overflow: hidden; }
+  .env:not(.open) .head { margin: 0; }
+  .env:not(.open) #scopes { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; flex: 1; }
+  .env:not(.open) .scope { display: contents; }
+  .env:not(.open) :is(h3, pre, .why, .covered, .built-in) { display: none; }
+  .env:not(.open) summary { list-style: none; white-space: nowrap; background: var(--panel); border: 1px solid var(--line); padding: 4px 9px; }
+  .env:not(.open) summary::-webkit-details-marker { display: none; }
+  .env:not(.open).none { display: none; }
+  .env.open { grid-area: 2 / 1 / 6 / 2; z-index: 2; background: var(--back); padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .env.open summary { padding: 8px; }
+}
+@media (min-width: 861px) and (pointer: fine) { .keys { display: none; } }
+@media (max-width: 400px) { header button { padding: 0 9px; } .go { padding: 0 13px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <img src="icon.svg" alt="">
+  <h1>Ratify</h1>
+  <button class="show-files" id="showFiles" type="button" aria-expanded="false" aria-controls="files">Examples</button>
+  <button id="showHelp" type="button">Syntax</button>
+  <button id="showAbout" type="button">About</button>
+</header>
+
+<section class="files" id="files" aria-label="Examples"></section>
+
+<main class="log" id="log" aria-live="polite" aria-label="What ran"></main>
+
+<div class="side">
+<section class="stack" aria-label="The stack">
+  <div class="head"><h2 id="stackName">Stack</h2><button class="plain" id="clear" type="button" hidden>Clear</button></div>
+  <ol id="stack" reversed></ol>
+  <p class="empty" id="stackEmpty">Empty</p>
+</section>
+
+<section class="env" id="env" aria-label="Environment">
+  <div class="head"><h2>Environment</h2><button class="plain" id="envOpen" type="button" aria-expanded="false" aria-controls="scopes">Open</button></div>
+  <div id="scopes"></div>
+</section>
+</div>
+
+<form class="entry" id="entry">
+  <div class="hint" id="hint" role="status" hidden></div>
+  <div class="keys" id="keys" aria-label="Symbols"></div>
+  <div class="row">
+    <textarea id="code" class="code" rows="1" aria-label="Ratify code" placeholder="2 3 + @"
+      autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></textarea>
+    <button class="other" id="end" type="button" hidden>End input</button>
+    <button class="other" id="start" type="button" title="Go through it one call at a time (Ctrl+Enter)">Step</button>
+    <button class="go" id="go">Run</button>
+  </div>
+  <div class="debug" id="debug" role="toolbar" aria-label="Stepping" hidden>
+    <button class="other" id="back" type="button" title="Go back to the line before">Back</button>
+    <button class="go" id="step" type="button" title="Make the next call">Step</button>
+    <button class="other" id="over" type="button" title="Make the next call, and every call in its result">Over</button>
+    <button class="other" id="finish" type="button" title="Run to the end">Finish</button>
+    <button class="go stop" id="stop" type="button" title="Stop, and leave the stack as it was">Stop</button>
+  </div>
+</form>
+
+<dialog id="source" aria-labelledby="sourceName">
+  <div class="bar"><h2 id="sourceName"></h2><button type="button" id="copy">Copy</button><button type="button" data-close>Close</button></div>
+  <div class="body"><pre id="sourceText"></pre></div>
+</dialog>
+
+<dialog id="help" aria-labelledby="helpTitle">
+  <div class="bar"><h2 id="helpTitle">Syntax</h2><button type="button" data-close>Close</button></div>
+  <div class="body">
+    <p style="margin-top:0">Everything goes on the stack and stays there, until <code>@</code> calls what is on top.</p>
+    <table id="syntax"></table>
+    <p><b>Steps.</b> Each line is the whole program at one moment: the stack, the next call, which is marked, and what is left to do. <b>Step</b> makes that call. <b>Over</b> also makes every call in its result. <b>Back</b>, or a tap on an earlier line, goes back.</p>
+  </div>
+</dialog>
+
+<dialog id="about" aria-labelledby="aboutTitle">
+  <div class="bar"><h2 id="aboutTitle">About Ratify</h2><button type="button" data-close>Close</button></div>
+  <div class="body">
+    <p style="margin-top:0">Ratify is a small language that is still being designed. Programs are written in postfix order, and functions choose what to do by matching patterns. This page runs its reference interpreter.</p>
+    <p>Code runs in this browser and is not sent anywhere. Once the page has loaded, it also works without a connection.</p>
+    <p><a href="https://sonusario.github.io/">More projects by Sonusario</a></p>
+    <button class="other" id="reset" type="button">Start over</button>
+  </div>
+</dialog>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+
+/** Makes an element. Text given to it is never read as HTML. */
+function make(tag, attributes = {}, ...children) {
+  const element = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (name.startsWith('on')) element.addEventListener(name.slice(2), value);
+    else if (value !== false && value != null) element.setAttribute(name, value === true ? '' : value);
+  }
+  element.append(...children);
+  return element;
+}
+
+// ---------------------------------------------------------------------------
+// Coloring code
+// ---------------------------------------------------------------------------
+
+// Comments, text, escaped letters, calls, and the other symbols.
+const PIECES = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(\{(?:\\.|[^{}\\])*\})|(\\\S)|(@)|(<->|->|:=|=\.\.|[()\[\];:=#?]|\\(?=\s|$))/g;
+const CLASSES = ['sym', 'txt', '', 'at', 'sym'];
+
+function colored(code) {
+  const out = document.createDocumentFragment();
+  let end = 0;
+  for (const match of code.matchAll(PIECES)) {
+    const kind = CLASSES[match.slice(1).findIndex(piece => piece !== undefined)];
+    out.append(code.slice(end, match.index), kind ? make('span', { class: kind }, match[0]) : match[0]);
+    end = match.index + match[0].length;
+  }
+  out.append(code.slice(end));
+  return out;
+}
+
+/** Turns `code` in a sentence into code. */
+function sentence(text) {
+  const out = document.createDocumentFragment();
+  text.split('`').forEach((part, index) => out.append(index % 2 ? make('code', {}, part) : part));
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// The log
+// ---------------------------------------------------------------------------
+
+const log = $('log');
+const MOST_ENTRIES = 400;
+const MOST_LETTERS = 50_000;
+let printing = null; // the entry that printed text goes to
+
+function add(element) {
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  if (live) live.before(element); // the steps stay at the end
+  else log.append(element);
+  while (log.childElementCount > MOST_ENTRIES) log.firstElementChild.remove();
+  if (atEnd) log.scrollTop = log.scrollHeight;
+  return element;
+}
+
+const scrollToEnd = () => { log.scrollTop = log.scrollHeight; };
+const note = (...parts) => add(make('div', { class: 'note' }, ...parts));
+
+function print(text) {
+  printing ??= add(make('div', { class: 'out code' }));
+  const all = printing.textContent + text;
+  printing.textContent = all.length > MOST_LETTERS ? '…' + all.slice(-MOST_LETTERS) : all;
+  log.scrollTop = log.scrollHeight;
+}
+
+/** Shows an error, and the place in the code where it happened. */
+function failed({ message, line, column, file }) {
+  const source = file ? examples.find(example => example.name === file).source : ran;
+  const row = source.split('\n')[line - 1] ?? '';
+  const letters = [...row];
+  const word = letters.slice(column - 1).join('').match(/^(\w+|.)?/u)[0] ?? '';
+  const where = file || source.includes('\n') ? `${file ? file + ', ' : ''}line ${line}: ` : '';
+  const code = make('div', { class: 'code' }, where, letters.slice(Math.max(0, column - 31), column - 1).join(''),
+    make('mark', {}, word || ' '), letters.slice(column - 1 + [...word].length, column + 40).join(''));
+  add(make('div', { class: 'failed', role: 'alert' }, sentence(message), code));
+}
+
+function tries(codes) {
+  if (codes.length) {
+    add(make('div', { class: 'tries' }, ...codes.map(code =>
+      make('button', { type: 'button', onclick: () => { if (!busy) run(code); } }, colored(code)))));
+  }
+}
+
+function tell(news) {
+  if (news.kind === 'printed') return print(news.text);
+  printing = null;
+  if (news.kind === 'failed') return failed(news);
+  if (news.kind === 'ran') return addSteps(news);
+  if (news.kind === 'steps') return fillSteps(news);
+  if (news.kind === 'stopped') return note('Stopped. The stack is as it was before.');
+  if (news.kind === 'unloaded') return note(`Unloaded ${news.file}.`);
+  const example = examples.find(example => example.name === news.file);
+  note(`Loaded ${news.file}.`, news.left ? ' Its last lines give:' : '');
+  if (news.left) add(make('div', { class: 'out code left' }, news.left));
+  if (news.replaced.length) note('It has its own ', sentence(news.replaced.map(name => `\`${name}\``).join(', ')), ', which other files use too now.');
+  tries(example.tries);
+}
+
+// ---------------------------------------------------------------------------
+// Steps
+// ---------------------------------------------------------------------------
+
+// Each line is the whole program at some moment: the stack, the next call, and the rest.
+const PAGE = 100;       // how many the interpreter sends at a time
+const MOST_LIVE = 300;
+let live = null;        // the steps so far, while stepping
+let asking = null;      // the list that waits for its steps
+const lists = new Map(); // the list for each program that has ended, by its id
+
+function stepRow(number, [before, next, after], go) {
+  const code = make('span', {});
+  if (before) code.append(colored(before), ' ');
+  if (next) code.append(make('mark', {}, colored(next)), ' ');
+  code.append(colored(after));
+  if (!before && !next && !after) code.append(make('span', { class: 'sym' }, 'nothing left'));
+  const parts = [make('i', {}, String(number)), code];
+  return make('li', {}, go ? make('button', { type: 'button', title: `Go to step ${number}`, onclick: go }, ...parts) : make('div', {}, ...parts));
+}
+
+/** Adds the line where the program is now. After going back, the later ones are gone. */
+function showPlace({ step, line }) {
+  live ??= log.appendChild(make('div', { class: 'steps live' }, make('ol', {})));
+  const rows = live.firstChild;
+  while (rows.lastChild && Number(rows.lastChild.dataset.step) >= step) rows.lastChild.remove();
+  const row = stepRow(step, line, () => { if (paused) send('go_to', '', step); });
+  row.dataset.step = step;
+  rows.append(row);
+  if (rows.childElementCount > MOST_LIVE) rows.firstChild.remove();
+  $('back').disabled = rows.childElementCount < 2;
+  scrollToEnd();
+}
+
+/** A program has ended. Its steps can be opened, and a few are open from the start. */
+function addSteps({ id, steps }) {
+  live?.remove();
+  live = null;
+  if (steps < 2) return;
+  const list = make('details', { class: 'steps' }, make('summary', {}, `${steps.toLocaleString()} steps`));
+  lists.set(id, { id, steps, list });
+  list.addEventListener('toggle', () => {
+    if (!list.open || list.querySelector('ol')) return;
+    if (busy) list.open = false;
+    else askSteps(id, 0);
+  });
+  add(list);
+}
+
+function askSteps(id, from) {
+  if (busy) return;
+  asking = lists.get(id);
+  send('show_steps', '', id, from);
+}
+
+function fillSteps({ id, from, lines }) {
+  const { steps, list } = lists.get(id);
+  asking = null;
+  // A short list comes by itself, right after the program has ended.
+  const comesItself = !list.querySelector('ol') && !list.open;
+  list.querySelector('ol')?.remove();
+  list.querySelector('.pages')?.remove();
+  list.append(make('ol', { tabindex: lines.length > 20 && '0', style: `--digits: ${Math.max(2, String(from + lines.length).length)}ch` }, ...lines.map((line, index) => stepRow(from + index, line))));
+  if (steps >= PAGE) {
+    const last = steps - PAGE + 1;
+    const to = (name, place, off) => make('button', { class: 'plain', type: 'button', disabled: off, onclick: () => askSteps(id, place) }, name);
+    list.append(make('div', { class: 'pages' },
+      to('First', 0, from === 0), to('Earlier', Math.max(0, from - PAGE), from === 0),
+      to('Later', Math.min(last, from + PAGE), from >= last), to('Last', last, from >= last)));
+  }
+  list.open = true;
+  if (comesItself) scrollToEnd();
+}
+
+// ---------------------------------------------------------------------------
+// Talking to the interpreter
+// ---------------------------------------------------------------------------
+
+const worker = new Worker('worker.js');
+let examples = [];
+let busy = true;       // something is running
+let wantsLine = false; // and it waits for a line
+let paused = false;    // it is being stepped through, and waits for a button
+let ran = '';          // the code that ran last
+
+function send(act, text, ...numbers) {
+  busy = true;
+  worker.postMessage({ act, text, numbers });
+  // Short programs are done before anyone could press Stop.
+  setTimeout(showState, 150);
+}
+
+worker.onmessage = ({ data }) => {
+  if (data.examples) return start(data);
+  data.news.forEach(tell);
+  wantsLine = data.status === 'line';
+  paused = data.status === 'paused';
+  busy = data.status === 'busy' || wantsLine || paused;
+  if (data.status === 'unfinished') {
+    // Give the code back, with room for the rest of it.
+    log.lastElementChild.remove();
+    put(ran + '\n');
+    hint('A bracket is still open, so this can go on. Run it again when it is complete.');
+  }
+  if (data.status === 'broken') note(`Something is wrong with this page: ${data.message}`);
+  if (paused) {
+    showPlace(data);
+    showStack(data.stack, data.depth ? 'Inner stack' : 'Stack', false);
+    showEnvironment(data.environment, data.line[1].replace(/ ?@$/, ''));
+  }
+  if (data.status === 'ready') {
+    if (asking) {
+      asking.list.append(make('ol', {}, make('li', {}, make('div', {}, '', 'Only the last 30 programs keep their steps.'))));
+      asking = null;
+    }
+    show(data);
+  }
+  showState();
+};
+
+function run(code, act = 'run') {
+  ran = code;
+  printing = null;
+  add(make('div', { class: 'ran code' }, make('span', {}, colored(code))));
+  scrollToEnd();
+  hint('');
+  send(act, code);
+}
+
+// ---------------------------------------------------------------------------
+// The stack and the files
+// ---------------------------------------------------------------------------
+
+function showStack(stack, name, canClear) {
+  $('stackName').textContent = name;
+  $('stack').replaceChildren(...stack.slice().reverse().map(value => make('li', { title: value.length > 30 && value }, colored(value))));
+  $('stackEmpty').hidden = stack.length > 0;
+  $('clear').hidden = !canClear || stack.length === 0;
+}
+
+let builtIns = [];
+const opened = new Set(); // the definitions that were opened, as `place name`
+const PLACES = { list: 'Inside this list', program: 'Defined by this program', typed: 'Typed in' };
+
+/** Shows every function, in the order in which a name is looked up. `next` is called next. */
+function showEnvironment(scopes, next) {
+  const row = ({ name, definition, covered }, from) => {
+    const key = `${from} ${name}`;
+    const isNext = name === next && !covered;
+    const summary = make('summary', { class: isNext && 'next' }, name);
+    const item = make('details', { class: covered && 'covered', open: opened.has(key) || isNext }, summary,
+      covered ? make('p', { class: 'why' }, 'Another one with this name is found first.') : '',
+      make('pre', {}, colored(definition)));
+    summary.addEventListener('click', event => {
+      if (isRow()) {
+        event.preventDefault();
+        openEnvironment(true);
+        item.open = true;
+        item.scrollIntoView({ block: 'nearest' });
+      }
+      if (isRow() || !item.open) opened.add(key);
+      else opened.delete(key);
+    });
+    return item;
+  };
+  const top = $('scopes').scrollTop;
+  $('scopes').replaceChildren(
+    ...scopes.map(({ place, file, functions }) => make('div', { class: 'scope' },
+      make('h3', {}, file || PLACES[place]), ...functions.map(known => row(known, file || place)))),
+    make('div', { class: 'scope built-in' }, make('h3', {}, 'Built in'),
+      ...builtIns.map(name => make('span', { class: 'name' + (name === next ? ' next' : '') }, name))));
+  $('scopes').scrollTop = top;
+  $('env').classList.toggle('none', scopes.length === 0);
+  $('scopes').querySelector('.next')?.parentElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+/** On a narrow screen it is a row of names, until it is opened. */
+const isRow = () => matchMedia('(max-width: 860px)').matches && !$('env').classList.contains('open');
+
+function openEnvironment(open) {
+  if (open) openFiles(false);
+  $('env').classList.toggle('open', open);
+  $('envOpen').textContent = open ? 'Close' : 'Open';
+  $('envOpen').setAttribute('aria-expanded', open);
+}
+$('envOpen').onclick = () => openEnvironment(!$('env').classList.contains('open'));
+
+function show({ stack, loaded, environment }) {
+  showStack(stack, 'Stack', true);
+  showEnvironment(environment);
+  for (const box of $('files').querySelectorAll('input')) {
+    box.checked = loaded.includes(box.value);
+    box.closest('.file').classList.toggle('on', box.checked);
+  }
+  remember('loaded', loaded);
+}
+
+function start(data) {
+  examples = data.examples;
+  builtIns = data.builtIns;
+  showEnvironment([]);
+  $('files').replaceChildren(make('h2', {}, 'Examples to load'), ...examples.map(({ name, title, summary, needs }) =>
+    make('div', { class: 'file' },
+      make('label', {},
+        make('input', { type: 'checkbox', value: name, onchange: event => toggle(event.target) }),
+        make('b', {}, title),
+        make('small', {}, name, needs.length ? `, needs ${needs.join(', ')}` : '')),
+      make('button', { class: 'plain', type: 'button', 'aria-label': `Source of ${name}`, onclick: () => showSource(name) }, 'Source'))));
+
+  note('Type some Ratify below, or tap a line to run it.');
+  tries(data.firstTries);
+  busy = false;
+  showState();
+  const saved = recall('loaded', []).filter(name => examples.some(example => example.name === name));
+  reload(saved);
+}
+
+/** Loads the files that were loaded last time, one after another. */
+function reload(names) {
+  if (!names.length) return;
+  const [name, ...others] = names;
+  const next = ({ data }) => {
+    if (data.status === 'busy') return;
+    worker.removeEventListener('message', next);
+    reload(others);
+  };
+  worker.addEventListener('message', next);
+  send('load', name);
+}
+
+function toggle(box) {
+  if (busy) {
+    box.checked = !box.checked;
+    return;
+  }
+  openFiles(false);
+  printing = null;
+  send(box.checked ? 'load' : 'unload', box.value);
+}
+
+function openFiles(open) {
+  if (open) openEnvironment(false);
+  $('files').classList.toggle('open', open);
+  $('showFiles').setAttribute('aria-expanded', open);
+}
+
+// ---------------------------------------------------------------------------
+// The entry
+// ---------------------------------------------------------------------------
+
+const code = $('code');
+const KEYS = ['@', '( )', '->', ';', '\\ @', '=..', '=.', '_', '< >', ':=', '#', '{ }', '[ ]', '?', '<->', '+', '-', '*'];
+const lines = recall('lines', []); // what was typed before, the newest last
+let place = lines.length;
+
+function showState() {
+  const go = $('go');
+  go.textContent = wantsLine ? 'Send' : busy ? 'Stop' : 'Run';
+  go.classList.toggle('stop', busy && !wantsLine);
+  $('end').hidden = !wantsLine;
+  $('start').hidden = busy;
+  // The buttons stay while a step is being made, unless the program wants a line.
+  const stepping = paused || Boolean(live) && !wantsLine;
+  const focused = document.activeElement;
+  const began = stepping && $('debug').hidden;
+  const ended = !stepping && $('debug').contains(focused);
+  $('debug').hidden = !stepping;
+  document.querySelector('.row').hidden = stepping;
+  $('keys').hidden = stepping;
+  if (began) $('step').focus();
+  if (ended && matchMedia('(pointer: fine)').matches) code.focus();
+  code.placeholder = wantsLine ? 'A line for the program' : '2 3 + @';
+  if (wantsLine) hint('The program wants a line.');
+  else if ($('hint').textContent === 'The program wants a line.') hint('');
+}
+
+function hint(text) {
+  $('hint').textContent = text;
+  $('hint').hidden = !text;
+}
+
+function put(text) {
+  code.value = text;
+  fit();
+}
+
+function fit() {
+  code.style.height = 'auto';
+  code.style.height = code.scrollHeight + 2 + 'px';
+}
+
+$('entry').addEventListener('submit', event => {
+  event.preventDefault();
+  const text = code.value;
+  if (wantsLine) {
+    put('');
+    wantsLine = false;
+    print(text + '\n');
+    send('give_line', text);
+  } else if (busy) {
+    send('stop');
+  } else {
+    runEntry('run');
+  }
+});
+
+function runEntry(act) {
+  const text = code.value.trim();
+  if (!text || busy) return;
+  put('');
+  if (lines.at(-1) !== text) lines.push(text);
+  lines.splice(0, lines.length - 100);
+  place = lines.length;
+  remember('lines', lines);
+  run(text, act);
+}
+
+$('start').onclick = () => runEntry('step_through');
+$('step').onclick = () => { if (paused) send('step'); };
+$('over').onclick = () => { if (paused) send('step_over'); };
+$('finish').onclick = () => { if (paused) send('finish'); };
+$('stop').onclick = () => send('stop');
+$('back').onclick = () => {
+  const row = live?.firstChild.lastChild.previousSibling;
+  if (paused && row) send('go_to', '', Number(row.dataset.step));
+};
+
+code.addEventListener('input', fit);
+code.addEventListener('keydown', event => {
+  if (event.isComposing) return;
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    if (event.ctrlKey || event.metaKey) runEntry('step_through');
+    else if (!busy || wantsLine) $('entry').requestSubmit();
+  }
+  // The arrows go through what was typed before, from the first or last row.
+  const up = event.key === 'ArrowUp' && !code.value.slice(0, code.selectionStart).includes('\n');
+  const down = event.key === 'ArrowDown' && !code.value.slice(code.selectionEnd).includes('\n');
+  if ((up || down) && !wantsLine && !event.shiftKey) {
+    const next = Math.min(lines.length, Math.max(0, place + (up ? -1 : 1)));
+    if (next === place) return;
+    event.preventDefault();
+    place = next;
+    put(lines[place] ?? '');
+  }
+});
+
+// A key such as `( )` puts the cursor in the middle.
+$('keys').append(...KEYS.map(key => make('button', {
+  type: 'button',
+  onpointerdown: event => event.preventDefault(), // keep the keyboard open
+  onclick: () => {
+    const [first, second] = /^[({[<] [)}\]>]$/.test(key) ? key.split(' ') : [key, ''];
+    const { selectionStart: from, selectionEnd: to, value } = code;
+    const chosen = value.slice(from, to);
+    const space = second || /^(|.*\s)$/s.test(value.slice(0, from)) || /^[=#:_]/.test(key) ? '' : ' ';
+    code.setRangeText(space + first + chosen + second, from, to, 'end');
+    const at = second ? code.selectionEnd - 1 : code.selectionEnd;
+    code.focus();
+    code.setSelectionRange(at, at);
+    fit();
+  },
+}, key)));
+
+$('end').onclick = () => { wantsLine = false; send('end_input'); };
+$('clear').onclick = () => { if (!busy) send('clear_stack'); };
+$('reset').onclick = () => {
+  if (busy) return;
+  $('about').close();
+  log.replaceChildren();
+  lists.clear();
+  printing = null;
+  note('Started over. The stack is empty and nothing is loaded.');
+  send('reset');
+};
+$('showFiles').onclick = () => openFiles(!$('files').classList.contains('open'));
+
+// ---------------------------------------------------------------------------
+// Dialogs
+// ---------------------------------------------------------------------------
+
+const SYNTAX = [
+  ['2 3 + @', 'Call `+`. Gives `5`.'],
+  ['( n square @ -> n n * @ ) -> @', 'Define a function. The name comes last, before the `@`.'],
+  ['( n f @ ; 0 -> zero ; . -> n ) -> @', 'Arms, tried from the top. They have to cover everything, and `.` matches anything.'],
+  ['x   0   _=word   _', 'Patterns: a name, a number, a certain word, and anything.'],
+  ['(f r=..)   (a l=.)', 'A list with any number of other items, or with one more at most.'],
+  ['_=#x   d:[0 .. 9]', 'The same as `x`. A value of this type.'],
+  ['( n=0 zero? @ ? [true false] ) -> @', 'A question: the first result if the pattern fits, and the second if not.'],
+  ['( n \\ @ -> n n * @ )', 'A function without a name. `\\ @` in a result calls the function it is in.'],
+  ['( n <acc := 1> f @ ; … )', 'A slot with a default. Fill it with `5 <3> f @`.'],
+  ['( a b swap @ <-> b a ) -> @', 'Works both ways. `(1 2) swap <-> @` goes back.'],
+  ['(1 2 + @) @', 'Run a list with a stack of its own.'],
+  ['{hi\\n} ! @   line ! @', 'Print text. Read a line.'],
+  ['{oh no} ?! @', 'Stop with an error.'],
+  ['// …   /* … */', 'Comments.'],
+];
+$('syntax').append(...SYNTAX.map(([example, meaning]) => make('tr', {}, make('td', {}, colored(example)), make('td', {}, sentence(meaning)))));
+
+function showSource(name) {
+  const { source } = examples.find(example => example.name === name);
+  $('sourceName').textContent = name;
+  $('sourceText').replaceChildren(colored(source));
+  $('copy').textContent = 'Copy';
+  $('copy').onclick = () => navigator.clipboard.writeText(source)
+    .then(() => { $('copy').textContent = 'Copied'; }, () => { $('copy').textContent = 'Could not copy'; });
+  $('source').showModal();
+  $('source').querySelector('.body').scrollTop = 0;
+}
+$('showHelp').onclick = () => $('help').showModal();
+$('showAbout').onclick = () => $('about').showModal();
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !document.querySelector('dialog[open]')) { openFiles(false); openEnvironment(false); }
+});
+for (const dialog of document.querySelectorAll('dialog')) {
+  dialog.querySelector('[data-close]').onclick = () => dialog.close();
+  dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+}
+
+// ---------------------------------------------------------------------------
+// From one visit to the next
+// ---------------------------------------------------------------------------
+
+// Storage can be full or forbidden. The page works without it.
+function remember(name, value) {
+  try { localStorage.setItem('ratify-' + name, JSON.stringify(value)); } catch { /* nothing is saved */ }
+}
+function recall(name, otherwise) {
+  try { return JSON.parse(localStorage.getItem('ratify-' + name)) ?? otherwise; } catch { return otherwise; }
+}
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+worker.postMessage({ act: 'examples' });
+</script>
+</body>
+</html>

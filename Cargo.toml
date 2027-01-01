@@ -1,5 +1,5 @@
 [workspace]
-members = ["reference"]
+members = ["reference", "web"]
 default-members = ["reference"]
 exclude = ["archive"]
 resolver = "2"
