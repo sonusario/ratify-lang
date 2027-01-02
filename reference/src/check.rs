@@ -58,6 +58,7 @@ pub fn check_arms(name: &str, function: &Function, at: Position) -> Result<(), E
     let mut cases = first_cases;
     let mut used: HashSet<(usize, bool)> = HashSet::new();
     let mut tried = 0;
+    let mut by_trial = false; // whether two unknown numbers had to be compared
 
     while let Some(case) = cases.pop_front() {
         let Some(example) = maker.complete(&case, &examples) else { continue };
@@ -86,6 +87,7 @@ pub fn check_arms(name: &str, function: &Function, at: Position) -> Result<(), E
             }
             Choosing::NoneFits => return fail(at, format!("`{name}` has no arm for `{}`", maker.show(&example))),
         };
+        by_trial |= unsure.part.is_none() && matches!(maker.unknowns[&unsure.name], Unknown::Within(_));
         match maker.split(&case, &unsure, &function.types) {
             Some(more) => cases.extend(more),
             None => return give_up(),
@@ -96,6 +98,12 @@ pub fn check_arms(name: &str, function: &Function, at: Position) -> Result<(), E
     if function.slots.is_empty() && function.inputs.iter().all(|input| input.of_type.is_some()) {
         for (index, arm) in function.arms.iter().enumerate() {
             let (matched, otherwise) = (used.contains(&(index, true)), used.contains(&(index, false)));
+            // Comparing numbers one by one only works for small ranges. A larger one needs a
+            // catch-all, so a smaller one may have it. Otherwise `[0 .. 99]` would forbid
+            // the arm that `[0 .. 300]` asks for.
+            if !matched && !otherwise && by_trial && arm.left.covers_by_size() {
+                continue;
+            }
             if !matched && !otherwise {
                 return fail(arm.at, "this arm can never run, because no input of the declared types gets to it");
             }
@@ -299,6 +307,20 @@ mod tests {
         assert_eq!(run(&format!("{f} 0 0 f @ 1 1 f @ 1 0 f @ 0 1 f @")).unwrap(), "equal equal more less");
         let missing = f.replace("; 0 1 -> less", "");
         assert!(run(&missing).unwrap_err().contains("no arm for `0 1`"));
+    }
+
+    #[test]
+    fn the_size_of_a_range_does_not_forbid_a_catch_all() {
+        // The larger one has too many cases to compare, so it needs the last arm.
+        for last in ["1", "99", "300"] {
+            let f = format!("( a:[0 .. {last}] b:[0 .. {last}] f @ ; x _:[#x ..] -> up ; x _:[.. #x] -> down ; . -> other ) -> @");
+            assert_eq!(run(&format!("{f} 0 1 f @ 1 0 f @")).unwrap(), "up down", "{last}");
+        }
+        // Without a comparison the checker doesn't have to try numbers, whatever the size.
+        assert!(run("( a:[0 .. 300] f @ ; _:[0 .. 300] -> 1 ; . -> 2 ) -> @").unwrap_err().contains("can never run"));
+        // An arm that asks for something is still reported.
+        let unused = "( a:[0 .. 1] b:[0 .. 1] f @ ; _ _=#a -> 1 ; 0 0 -> 2 ; . -> 3 ) -> @";
+        assert!(run(unused).unwrap_err().contains("can never run"));
     }
 
     #[test]

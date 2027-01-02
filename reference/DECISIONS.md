@@ -128,7 +128,8 @@ Older ideas are kept below until each one is adopted or dropped on purpose.
 - With `?` in the head, a type asks a question and is not a promise: `d:digit is-digit @
   ? [true false]` accepts any input.
 - With types on every input, an arm that can never run is an error, including a catch-all
-  that isn't needed.
+  that isn't needed. The one exception is a catch-all after a comparison of two numbers from
+  ranges. Whether that one is needed depends on how large the ranges are, so it may be there.
 - Arms are checked by splitting unknown inputs into the alternatives of their type, only
   where an arm asks. After 1,000 cases a catch-all is required. An input without a type is only
   split for a `.` with one, into what the `.` takes and what it leaves.

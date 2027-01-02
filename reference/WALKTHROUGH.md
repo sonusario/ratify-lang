@@ -1359,7 +1359,10 @@ never run, and that is an error too.
 
 Comparing two unknown numbers gives no single place to cut. For a finite range
 the checker can try one endpoint at a time, so `[0 .. 1]` works like `[0 1]`.
-For two unbounded ranges it asks for a catch-all.
+For two unbounded ranges it asks for a catch-all. It does so for large ranges too, since there
+are too many cases. So where numbers had to be tried like this, a catch-all that isn't needed is
+no error. Otherwise, a change from `[0 .. 300]` to `[0 .. 99]` would turn an arm that has to be there
+into one that must not.
 
 Some functions need endless splitting. With `even` and `odd` types, the arms `e:even` and
 `o:odd` do cover every nat, but no number of examples shows it. That takes a proof. After
@@ -1488,7 +1491,7 @@ same thing everywhere.
 
 ## 10. How do we know it works?
 
-Example tests check cases someone thought of. Nine tests go further:
+Example tests check cases someone thought of. Ten tests go further:
 
 - **The reader** gets every string of up to five characters from an alphabet of the
   18 most awkward ones, about 2 million programs. Each must be refused with an
@@ -1499,6 +1502,10 @@ Example tests check cases someone thought of. Nine tests go further:
 - **The tokenizer in Ratify**, `examples/tokens.ry`, has to find the same tokens as
   `reader.rs` in every example, its own source included.
 - **The checker** is compared with trying every input, on 6,000 made-up functions.
+- **All of matching** is compared with a second matcher in `tests/pattern_model.rs`. It is written from
+  the rules alone and shares no code, so it also notices if the checker and the programs make the same
+  mistake. It makes up 250 definitions, and every verdict needs a reason: no row without an arm for
+  one that is accepted, and a row that shows what is missing for one that is refused.
 - **A `.` with a type** gets 3,000 definitions, and the programs themselves are the judge. What the
   checker accepts has to run for every row. What it refuses gets an extra arm at the end, and some
   row has to get there.
