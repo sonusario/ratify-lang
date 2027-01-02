@@ -576,16 +576,16 @@ impl Function {
 
     /// Runs the arm that fits, and returns its result with the names filled in.
     /// `itself` is what `\` stands for.
-    pub fn apply(&self, inputs: &[Value], slots: &[Value], itself: &[Item]) -> Vec<Item> {
+    pub fn apply(&self, inputs: &[Value], slots: &[Value], itself: &[Item]) -> Option<Vec<Item>> {
         let Choosing::Found(choice) = self.choose(inputs, slots, &Unknowns::new()) else {
-            unreachable!("check_arms made sure that an arm fits");
+            return None;
         };
         let result = match &self.arms[choice.arm].right {
             Right::Result(result) => result,
             Right::Outcomes { matched, .. } if choice.matched => matched,
             Right::Outcomes { otherwise, .. } => otherwise,
         };
-        result.fill_in(&choice.names, itself)
+        Some(result.fill_in(&choice.names, itself))
     }
 
     /// Whether a call with these inputs is allowed, and uses this arm.

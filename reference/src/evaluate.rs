@@ -589,9 +589,13 @@ impl Machine {
         let inputs = take_inputs(name, function.size(), &mut frame.stack, at)?;
         function.check_inputs(name, &inputs, at)?;
 
+        let Some(result) = function.apply(&inputs, &slots, itself) else {
+            return fail(at, format!("no arm of `{name}` matches these inputs and slots"));
+        };
+
         // The result is not pushed as finished values. It goes to the front
         // of what is left to do, so any `@` in it runs next.
-        frame.to_do.extend(function.apply(&inputs, &slots, itself).into_iter().rev());
+        frame.to_do.extend(result.into_iter().rev());
         Ok(())
     }
 }
@@ -908,6 +912,21 @@ mod tests {
     }
 
     const TYPES: &str = "( bool @ ; . -> [true false] ) -> @ ( digit @ ; . -> [0 1 2 3 4 5 6 7 8 9] ) -> @";
+
+    #[test]
+    fn a_missed_case_leaves_the_session_usable() {
+        let mut session = Session::default();
+        let run = |session: &mut Session, code: &str| {
+            session.run(read(code).unwrap(), &mut std::io::empty(), &mut std::io::sink())
+        };
+        run(&mut session, "4 ( x f @ ; 0 -> zero ; . -> other ) -> @").unwrap();
+        // Simulate a checker bug by removing the fallback after validation.
+        Rc::get_mut(session.functions.get_mut("f").unwrap()).unwrap().arms.pop();
+        let error = run(&mut session, "f @").unwrap_err();
+        assert!(error.message.contains("no arm of `f`"));
+        run(&mut session, "5 + @").unwrap();
+        assert_eq!(write(&session.stack.concat()), "9");
+    }
 
     #[test]
     fn typed_inputs_need_no_catch_all() {

@@ -337,6 +337,18 @@ impl Patterns {
             .all(|part| part.of_type.is_none() && matches!(part.test, Test::Anything))
     }
 
+    /// A typed optional can change the bindings without changing coverage.
+    /// An untyped rest takes whatever it leaves, provided nothing else tests
+    /// those values or bindings (including the slots).
+    pub fn covers_by_size(&self) -> bool {
+        let inputs = &self.lists[INPUTS];
+        let has_rest = inputs.iter().any(|part| part.takes == Takes::Rest);
+        inputs.iter().chain(&self.lists[SLOTS]).all(|part| {
+            matches!(part.test, Test::Anything)
+                && (part.of_type.is_none() || (has_rest && part.takes == Takes::Optional))
+        })
+    }
+
     /// Whether these match every call of a function that takes `inputs`.
     pub fn match_anything(&self, inputs: Size) -> bool {
         self.have_no_tests() && self.size().covers(inputs)
@@ -533,7 +545,14 @@ fn add_parts<'a>(parts: &'a [Pattern], values: Vec<&'a [Item]>, tasks: &mut Vec<
     let takes: Vec<Takes> = parts.iter().map(|part| part.takes).collect();
     let fits = |part: usize, value: usize| match &parts[part].of_type {
         _ if values[value][0].token == Token::Semicolon => Answer::No,
-        Some(key) => world.belongs(values[value], key, &Names::new()),
+        Some(key) => {
+            // Skipping an optional can move later tests to different values.
+            // An untyped placeholder failing this test proves only one alignment.
+            if let Some((name, Unknown::Anything)) = world.unknown(&values[value][0]) {
+                return Answer::Depends(Unsure { name: name.clone(), part: None });
+            }
+            world.belongs(values[value], key, &Names::new())
+        }
         None => Answer::Yes,
     };
     let shares = match share_out(&takes, values.len(), fits) {

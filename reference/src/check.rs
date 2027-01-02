@@ -127,7 +127,7 @@ fn find_unused_arm(function: &Function, counts: &[usize]) -> Result<bool, Error>
         }
         if matches!(arm.right, Right::Outcomes { .. }) {
             open.clear();
-        } else if arm.left.have_no_tests() {
+        } else if arm.left.covers_by_size() {
             open.retain(|&count| !size.allows(count));
         }
     }
@@ -232,6 +232,31 @@ mod tests {
         let mut session = Session::default();
         session.run(read(code).unwrap(), &mut std::io::empty(), &mut std::io::sink()).map_err(|error| error.message)?;
         Ok(crate::reader::write(&session.stack.concat()))
+    }
+
+    #[test]
+    fn typed_optionals_can_move_a_later_test() {
+        // An untyped value can either take the optional or skip it. Test
+        // both directions of sharing, and a literal as well as a reference.
+        for (head, pattern, skipped, taken) in [
+            ("a b c", "s:[-]=. _ _=#b r=..", "hello 2 3", "- 2 3"),
+            ("a b c", "r=.. _=#b _ s:[-]=.", "3 2 hello", "3 2 -"),
+            ("a b:[2] c:[3]", "s:[-]=. _ 2 r=..", "hello 2 3", "- 2 3"),
+        ] {
+            let start = format!("( {head} f @ ; {pattern} -> yes");
+            assert!(run(&format!("{start} ) -> @")).unwrap_err().contains("could not check every input"));
+            for (row, expected) in [(skipped, "yes"), (taken, "no")] {
+                assert_eq!(run(&format!("{start} ; . -> no ) -> @ {row} f @")).unwrap(), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn optional_and_unrestricted_rest_still_cover_every_input() {
+        let split = "( all=.. f @ ; s:[-]=. r=.. -> (s) (r) ) -> @";
+        for (row, expected) in [("", "( ) ( )"), ("1 2", "( ) ( 1 2 )"), ("- 2", "( - ) ( 2 )")] {
+            assert_eq!(run(&format!("{split} {row} f @")).unwrap(), expected);
+        }
     }
 
     /// Makes up thousands of functions on small ranges, and compares what the

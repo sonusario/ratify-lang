@@ -835,9 +835,13 @@ A call takes its inputs off the stack, finds the first arm that matches, and fil
 in the result. The interesting part is where the result goes:
 
 ```rust
+        let Some(result) = function.apply(&inputs, &slots, itself) else {
+            return fail(at, format!("no arm of `{name}` matches these inputs and slots"));
+        };
+
         // The result is not pushed as finished values. It goes to the front
         // of what is left to do, so any `@` in it runs next.
-        frame.to_do.extend(function.apply(&inputs, &slots, itself).into_iter().rev());
+        frame.to_do.extend(result.into_iter().rev());
 ```
 
 It goes to the front of the work still to do, not onto the stack. Follow
@@ -1320,8 +1324,13 @@ and up. Each piece then has one answer. If an arm is missing for `0` in `sign`, 
 below and above it are covered, and `0` is what is left.
 
 An input without a type is an unknown too. It never splits. It stands for a word that no
-part of the program mentions, so an arm that asks for something specific refuses it, and
-an arm that accepts it accepts everything.
+part of the program mentions. A required test for a specific word refuses it.
+
+A typed optional needs more care. In `s:[-]=. _ _=#b r=..`, a leading minus moves
+the comparison from the second input to the third. Trying only an unfamiliar word
+would miss that case. When the checker cannot tell whether to take the optional, it
+asks for a catch-all. A pattern like `s:[-]=. r=..` already covers both possibilities
+because the rest accepts whatever is left.
 
 The same run shows which arms were never used. If every input has a type, those can
 never run, and that is an error too.
