@@ -354,14 +354,20 @@ fn parse_slots(context: &[Item]) -> Result<Vec<Slot>, Error> {
     Ok(slots)
 }
 
-/// Where a symbol is in a row of items, ignoring any that are inside brackets.
+/// Where a symbol is in a row of items, ignoring any that are inside brackets. One
+/// that a pattern looks for doesn't count, as in `_=->` and `_=#->`.
 fn find_symbol(items: &[Item], symbol: Symbol) -> Option<usize> {
     let mut index = 0;
-    for value in split_values(items) {
+    let mut values = split_values(items).into_iter().peekable();
+    while let Some(value) = values.next() {
         if value[0].token == Token::Symbol(symbol) {
             return Some(index);
         }
         index += value.len();
+        if value[0].token == Token::Symbol(Symbol::Equals) {
+            index += values.next_if(|next| next[0].token == Token::Symbol(Symbol::Same)).map_or(0, <[Item]>::len);
+            index += values.next().map_or(0, <[Item]>::len);
+        }
     }
     None
 }
@@ -403,6 +409,11 @@ pub fn find_types(definition: &[Item]) -> Vec<&[Item]> {
 fn parse_arm(section: &[Item], function: &Function, names: &HashSet<Rc<str>>, function_at: Position) -> Result<Arm, Error> {
     let at = section.first().map_or(function_at, |item| item.at);
     let Some(divider) = find_divider(section) else {
+        let is_divider = |item: &Item| matches!(item.token, Token::Symbol(Symbol::Arrow | Symbol::Choose | Symbol::TwoWay));
+        if let Some(wanted) = section.windows(2).find(|pair| pair[0].token == Token::Symbol(Symbol::Equals) && is_divider(&pair[1])) {
+            let symbol = write(&wanted[1..]);
+            return fail(wanted[1].at, format!("this `{symbol}` is what the `=` looks for; the arm needs another `->` or `?` after its pattern"));
+        }
         return fail(at, "an arm needs `->` or `?` after its pattern");
     };
     let (mut left, right) = section.split_at(divider);
@@ -440,14 +451,14 @@ fn parse_back(function: &Function, left: &[Item], right: &[Item], names: &HashSe
     Back::parse(left, right, names, at)
 }
 
-/// Works out which slots a context fills. `None` means it says nothing about
-/// that slot, so a call uses the default and a pattern doesn't look at it.
+/// Works out which slots a context fills, in the order in which it is written. It may
+/// say nothing about a slot. Then a call uses the default, and a pattern doesn't look at it.
 ///
 /// `<4 ; ; 2>` goes by position and `<c := 2>` by name. Names can follow
 /// positions, but not the other way round.
-pub fn place_slots<'a>(slots: &[Slot], context: &'a [Item]) -> Result<Vec<Option<&'a [Item]>>, Error> {
+pub fn place_slots<'a>(slots: &[Slot], context: &'a [Item]) -> Result<Vec<(usize, &'a [Item])>, Error> {
     let at = context[0].at;
-    let mut filled = vec![None; slots.len()];
+    let mut filled: Vec<(usize, &[Item])> = Vec::new();
     let mut names_started = false;
 
     for (index, section) in split_sections(inside(context, Bracket::Angle).expect("a context")).into_iter().enumerate() {
@@ -469,10 +480,10 @@ pub fn place_slots<'a>(slots: &[Slot], context: &'a [Item]) -> Result<Vec<Option
         if value.is_empty() {
             continue;
         }
-        if filled[place].is_some() {
+        if filled.iter().any(|(other, _)| *other == place) {
             return fail(at, format!("the slot `{}` is filled twice", slots[place].name));
         }
-        filled[place] = Some(value);
+        filled.push((place, value));
     }
     Ok(filled)
 }
@@ -576,16 +587,16 @@ impl Function {
 
     /// Runs the arm that fits, and returns its result with the names filled in.
     /// `itself` is what `\` stands for.
-    pub fn apply(&self, inputs: &[Value], slots: &[Value], itself: &[Item]) -> Vec<Item> {
+    pub fn apply(&self, inputs: &[Value], slots: &[Value], itself: &[Item]) -> Option<Vec<Item>> {
         let Choosing::Found(choice) = self.choose(inputs, slots, &Unknowns::new()) else {
-            unreachable!("check_arms made sure that an arm fits");
+            return None;
         };
         let result = match &self.arms[choice.arm].right {
             Right::Result(result) => result,
             Right::Outcomes { matched, .. } if choice.matched => matched,
             Right::Outcomes { otherwise, .. } => otherwise,
         };
-        result.fill_in(&choice.names, itself)
+        Some(result.fill_in(&choice.names, itself))
     }
 
     /// Whether a call with these inputs is allowed, and uses this arm.

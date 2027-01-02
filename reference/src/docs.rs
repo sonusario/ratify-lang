@@ -126,8 +126,11 @@ pub fn to_markdown(items: &[Item], docs: &[Doc]) -> String {
             continue;
         }
         // In `( n square @ -> n n * @ )`, only the part before `->` is a heading.
-        let head = definition.sections[0].split(|item| item.token == Token::Symbol(Symbol::Arrow)).next();
-        parts.push(format!("## `{}`", write(head.unwrap_or_default())));
+        let section = definition.sections[0];
+        let end = crate::function::find_divider(section)
+            .filter(|&index| section[index].token == Token::Symbol(Symbol::Arrow))
+            .unwrap_or(section.len());
+        parts.push(format!("## `{}`", write(&section[..end])));
         parts.push(texts[0].clone());
         let arms: Vec<String> = definition.sections[1..].iter().zip(&texts[1..])
             .filter(|(_, text)| !text.is_empty())
@@ -163,6 +166,14 @@ mod tests {
         assert_eq!(parse("/*!\n * a\n *   b\n */"), Some((About::File, "a\n  b".into())));
         for ordinary in ["// a", "//// a", "/* a */", "/*** a */", "/**/"] {
             assert_eq!(parse(ordinary), None, "{ordinary}");
+        }
+    }
+
+    #[test]
+    fn literal_arrows_do_not_cut_off_the_heading() {
+        for pattern in ["_=->", "_=#->", "(_=-> x)"] {
+            let page = markdown(&format!("/// Arrow\n( {pattern} arrow @ ? [yes no] ) -> @"));
+            assert!(page.contains("->") && page.contains("arrow @"), "{page}");
         }
     }
 

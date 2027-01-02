@@ -480,7 +480,7 @@ one keeps its own list of what is left:
                     Some(inner) => add_sections(&self.lists[*place], inner, *bracket, &mut tasks, world),
                     // It has no brackets, unless it is not known yet.
                     None => match world.unknown(&value[0]) {
-                        Some((name, Unknown::Of(_))) => Answer::Depends(Unsure { name: name.clone(), part: None }),
+                        Some((name, Unknown::Of(_))) => Answer::Depends(Unsure { name: name.clone(), part: None, of_type: None }),
                         _ => Answer::No,
                     },
                 },
@@ -643,6 +643,9 @@ else there, and need a `#` first: `_=#.`, `_=#..`, `_=#:` and `_=##`. `#` says "
 it does in `_=#(a b)`.
 
 One trap: `==` is a word. To match a single `=`, write `_=#=`.
+
+`->`, `?` and `<->` also end a pattern. One that comes right after the `=` doesn't, so an arm that
+looks for an arrow has two: `; _=-> -> arrow`.
 
 A pattern can have a `;` too. `(arm=.. ; rest=..)` splits a list at its first `;`. Each section
 of the pattern can have a `..`, and the last one takes any `;` that is left. So splitting is still
@@ -835,9 +838,13 @@ A call takes its inputs off the stack, finds the first arm that matches, and fil
 in the result. The interesting part is where the result goes:
 
 ```rust
+        let Some(result) = function.apply(&inputs, &slots, itself) else {
+            return fail(at, format!("no arm of `{name}` fits this call, which is a mistake in Ratify: the definition should have been refused"));
+        };
+
         // The result is not pushed as finished values. It goes to the front
         // of what is left to do, so any `@` in it runs next.
-        frame.to_do.extend(function.apply(&inputs, &slots, itself).into_iter().rev());
+        frame.to_do.extend(result.into_iter().rev());
 ```
 
 It goes to the front of the work still to do, not onto the stack. Follow
@@ -1319,15 +1326,43 @@ says where to cut. If an arm asks for `[5 ..]`, the unknown becomes two: `0` to 
 and up. Each piece then has one answer. If an arm is missing for `0` in `sign`, the pieces
 below and above it are covered, and `0` is what is left.
 
-An input without a type is an unknown too. It never splits. It stands for a word that no
-part of the program mentions, so an arm that asks for something specific refuses it, and
-an arm that accepts it accepts everything.
+An input without a type is an unknown too. It stands for a value that no part of the
+program mentions, so an arm that asks for something specific refuses it. That is safe: if
+a later arm takes this value, it doesn't ask for anything, so it takes every other value too.
+
+It is only safe as long as a refusal can't make an arm match. With a `.` that has a type, it can:
+
+```
+( a b c f @
+; s:[-]=. _ _=#b r=.. -> yes
+) -> @
+```
+
+If the first value isn't a `-`, then `s` leaves it, `_` takes it, and `_=#b` compares the second input
+with itself. So an unfamiliar word always fits this arm. But a `-` goes to `s`, and everything
+after it moves up by one. Now `_=#b` looks at the third input.
+
+So here the unknown does split, into a value of the type and a value that isn't one:
+
+| Case | What happens |
+|---|---|
+| `? ? ?` | `s` depends on whether the first one is a `[-]` |
+| `- ? ?` | `s` takes it. The third input isn't the same as the second, so nothing fits |
+| (not a `[-]`) `? ?` | `s` leaves it, and the arm fits |
+
+The second case has no arm, and the error shows it. It writes `(something)` for a value that isn't
+known, because for *some* values there is no arm. There can be others for which there is one, such
+as `- 5 5`.
 
 The same run shows which arms were never used. If every input has a type, those can
 never run, and that is an error too.
 
-Two unknown numbers can't be compared by cutting. `_ _:[#a ..]` depends on both, so a
-function with such an arm needs a catch-all.
+Comparing two unknown numbers gives no single place to cut. For a finite range
+the checker can try one endpoint at a time, so `[0 .. 1]` works like `[0 1]`.
+For two unbounded ranges it asks for a catch-all. It does so for large ranges too, since there
+are too many cases. So where numbers had to be tried like this, a catch-all that isn't needed is
+no error. Otherwise, a change from `[0 .. 300]` to `[0 .. 99]` would turn an arm that has to be there
+into one that must not.
 
 Some functions need endless splitting. With `even` and `odd` types, the arms `e:even` and
 `o:odd` do cover every nat, but no number of examples shows it. That takes a proof. After
@@ -1400,14 +1435,14 @@ isn't looked at. Each slot holds exactly one value, so each gets one pattern.
 The code that works out which slot is meant is the same for a call and for a pattern:
 
 ```rust
-/// Works out which slots a context fills. `None` means it says nothing about
-/// that slot, so a call uses the default and a pattern doesn't look at it.
+/// Works out which slots a context fills, in the order in which it is written. It may
+/// say nothing about a slot. Then a call uses the default, and a pattern doesn't look at it.
 ///
 /// `<4 ; ; 2>` goes by position and `<c := 2>` by name. Names can follow
 /// positions, but not the other way round.
-pub fn place_slots<'a>(slots: &[Slot], context: &'a [Item]) -> Result<Vec<Option<&'a [Item]>>, Error> {
+pub fn place_slots<'a>(slots: &[Slot], context: &'a [Item]) -> Result<Vec<(usize, &'a [Item])>, Error> {
     let at = context[0].at;
-    let mut filled = vec![None; slots.len()];
+    let mut filled: Vec<(usize, &[Item])> = Vec::new();
     let mut names_started = false;
 
     for (index, section) in split_sections(inside(context, Bracket::Angle).expect("a context")).into_iter().enumerate() {
@@ -1429,10 +1464,10 @@ pub fn place_slots<'a>(slots: &[Slot], context: &'a [Item]) -> Result<Vec<Option
         if value.is_empty() {
             continue;
         }
-        if filled[place].is_some() {
+        if filled.iter().any(|(other, _)| *other == place) {
             return fail(at, format!("the slot `{}` is filled twice", slots[place].name));
         }
-        filled[place] = Some(value);
+        filled.push((place, value));
     }
     Ok(filled)
 }
@@ -1456,7 +1491,7 @@ same thing everywhere.
 
 ## 10. How do we know it works?
 
-Example tests check cases someone thought of. Eight tests go further:
+Example tests check cases someone thought of. Ten tests go further:
 
 - **The reader** gets every string of up to five characters from an alphabet of the
   18 most awkward ones, about 2 million programs. Each must be refused with an
@@ -1467,6 +1502,13 @@ Example tests check cases someone thought of. Eight tests go further:
 - **The tokenizer in Ratify**, `examples/tokens.ry`, has to find the same tokens as
   `reader.rs` in every example, its own source included.
 - **The checker** is compared with trying every input, on 6,000 made-up functions.
+- **All of matching** is compared with a second matcher in `tests/pattern_model.rs`. It is written from
+  the rules alone and shares no code, so it also notices if the checker and the programs make the same
+  mistake. It makes up 250 definitions, and every verdict needs a reason: no row without an arm for
+  one that is accepted, and a row that shows what is missing for one that is refused.
+- **A `.` with a type** gets 3,000 definitions, and the programs themselves are the judge. What the
+  checker accepts has to run for every row. What it refuses gets an extra arm at the end, and some
+  row has to get there.
 - **Empty stacks, slots and types that repeat** get 3,250 more, compared with a second,
   much simpler matcher that is only in the tests.
 - **Two-way functions** run forwards on every small input and then back. The input has to be

@@ -74,7 +74,7 @@ Older ideas are kept below until each one is adopted or dropped on purpose.
 |---|---|
 | Functions without a name | `\` stands where the name would be: `( n \ @ -> n n * @ ) @`. From the README, which reserved `\` for this. It is a plain value, so `map` can take it, and `@` calls it. `-> @` checks it and leaves it on the stack |
 | Calling itself | `\ @` in a result calls the function that it is in, with or without a name. A bare `\` there is the function as a value |
-| Matching code | After `=`, a symbol stands for itself: `(_=@ r=..)`. `#` before one means exactly this: `_=#..`, `_=#:`, `_=#=`. `(a=.. ; r=..)` matches a list at its first `;`, and `(r=..)` also matches a list that has some |
+| Matching code | After `=`, a symbol stands for itself: `(_=@ r=..)`. `#` before one means exactly this: `_=#..`, `_=#:`, `_=#=`. `(a=.. ; r=..)` matches a list at its first `;`, and `(r=..)` also matches a list that has some. Right after `=`, `->`, `?` and `<->` are looked for and don't end the pattern: `; _=-> -> arrow` |
 | Names inside inner definitions | See "Definitions inside results" |
 | No arms | `( n square @ -> n n * @ )` is short for one `; . ->` arm. `( a drop @ )` gives nothing back |
 | Leaving out `->` | Not allowed. `( a b swap @ b a )` could be read, since the first `@` ends the head, but a missing `;` would then be hard to notice |
@@ -83,7 +83,7 @@ Older ideas are kept below until each one is adopted or dropped on purpose.
 | The bar | No `\|`. See "What `\|` could be" |
 | `_` and `.` | `_` ignores one input; `.` is a whole arm that matches anything, short for `_=..` |
 | The empty stack | The inputs of a call are a row of values, so list patterns work on them. In a head, `v=.` takes one value or none, and `s=..` takes the whole stack. An arm with nothing before its `->` matches when there are no inputs |
-| Matching slots | A context goes last in an arm's pattern and looks like one in a call: `; 0 <acc> -> ...`, `; _ <done := (d=..)> -> ...`. A slot that isn't mentioned isn't looked at |
+| Matching slots | A context goes last in an arm's pattern and looks like one in a call: `; 0 <acc> -> ...`, `; _ <done := (d=..)> -> ...`. A slot that isn't mentioned isn't looked at. They are read in the order in which they are written, so `<b := x ; a := _=#x>` works whatever the order in the head is, and a `#` can only look to the left |
 | What `!` does | A list is printed. The word `line` reads a line as text, or gives the word `end` when there are no more. Any other word is an error, which leaves room for reading other things |
 | A `..` name | Stands for the items, not a list: `(r)` is the rest as a list |
 | A missing `f=.` | Stands for no items, as an empty `r=..` does. `(f)` is then `()` or `(x)` |
@@ -128,9 +128,11 @@ Older ideas are kept below until each one is adopted or dropped on purpose.
 - With `?` in the head, a type asks a question and is not a promise: `d:digit is-digit @
   ? [true false]` accepts any input.
 - With types on every input, an arm that can never run is an error, including a catch-all
-  that isn't needed.
+  that isn't needed. The one exception is a catch-all after a comparison of two numbers from
+  ranges. Whether that one is needed depends on how large the ranges are, so it may be there.
 - Arms are checked by splitting unknown inputs into the alternatives of their type, only
-  where an arm asks. After 1,000 cases a catch-all is required.
+  where an arm asks. After 1,000 cases a catch-all is required. An input without a type is only
+  split for a `.` with one, into what the `.` takes and what it leaves.
 - `? :bool` takes the outcomes in the order the type lists them, so `[false true]` would
   give the opposite answers. As types, the two are the same.
 - Belonging is checked at every call, so functions that call themselves on large values
@@ -154,7 +156,7 @@ Older ideas are kept below until each one is adopted or dropped on purpose.
 - `007` and `-0` are words, not numbers, so they are in no range of numbers.
 - A range is over letters if its ends are letters. Digits are both, and `[0 .. 9]` is over
   numbers.
-- An arm that compares two inputs with each other can't be checked, so it needs a catch-all.
+- Comparisons of two inputs can be checked for small finite ranges. Comparing two unbounded ranges still needs a catch-all.
 - An input's type can't depend on another input: `b:[#a ..]` is an error in the head.
 - In the REPL, a line that fails changes nothing. Files that are loaded leave their results
   on the stack.
