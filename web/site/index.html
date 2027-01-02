@@ -191,6 +191,15 @@ table { border-collapse: collapse; width: 100%; }
 td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 td:first-child { font-family: var(--code); font-size: 13px; width: 47%; overflow-wrap: anywhere; }
 dialog a { color: var(--main); }
+.update { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.update .hot { background: var(--main); color: var(--on-main); border-color: var(--main); font-weight: 600; }
+.update span { flex: 1 1 180px; }
+.aside { color: var(--quiet); font-size: 13.5px; margin: 8px 0 0; }
+#about h3 { font-size: 15px; margin: 18px 0 6px; }
+.changes { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.changes li { margin: 0 0 6px; }
+.changes time { color: var(--quiet); margin-right: 9px; font-variant-numeric: tabular-nums; }
+.newer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 14px; }
 
 .show-files { display: none; }
 @media (max-width: 860px) {
@@ -257,6 +266,10 @@ dialog a { color: var(--main); }
 </div>
 
 <form class="entry" id="entry">
+  <div class="newer" id="newer" role="status" hidden>
+    <span>A newer version is ready. Reloading clears the stack and the functions you typed in.</span>
+    <button class="other" id="newerReload" type="button">Reload</button>
+  </div>
   <div class="hint" id="hint" role="status" hidden></div>
   <div class="keys" id="keys" aria-label="Symbols"></div>
   <div class="row">
@@ -301,13 +314,22 @@ dialog a { color: var(--main); }
   <div class="body">
     <p style="margin-top:0">Ratify is a small language that is still being designed. Programs are written in postfix order, and functions choose what to do by matching patterns. This page runs its reference interpreter.</p>
     <p>Code runs in this browser and is not sent anywhere. Once the page has loaded, it also works without a connection.</p>
-    <p><a href="https://github.com/sonusario/ratify-lang">Source on GitHub</a>, with a walkthrough of the interpreter<br>
-      <a href="https://sonusario.github.io/">More projects by Sonusario</a></p>
+    <p><a href="https://github.com/sonusario/ratify-lang" target="_blank" rel="noopener">Source on GitHub</a> ·
+      <a href="https://sonusario.github.io/">More projects</a> · Version <span id="version"></span></p>
+    <div class="update">
+      <button class="other" id="check" type="button">Check for update</button>
+      <button class="other" id="reload" type="button" title="Fetch the latest files and reload">Reload</button>
+      <span id="updateState" role="status"></span>
+    </div>
+    <p class="aside">Reloading keeps the loaded examples. The stack and the functions you typed in are cleared.</p>
+    <h3>Changes</h3>
+    <ul class="changes" id="changes"><li>Loading changes…</li></ul>
   </div>
 </dialog>
 
 <script>
 'use strict';
+const VERSION = '2027.01.01-deac59e'; // build.sh sets it, here and in sw.js
 const $ = id => document.getElementById(id);
 
 /** Makes an element. Text given to it is never read as HTML. */
@@ -868,7 +890,10 @@ function showSource(name) {
   $('source').querySelector('.body').scrollTop = 0;
 }
 $('showHelp').onclick = () => $('help').showModal();
-$('showAbout').onclick = () => $('about').showModal();
+$('showAbout').onclick = () => {
+  $('about').showModal();
+  showChanges();
+};
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !document.querySelector('dialog[open]')) { openFiles(false); openEnvironment(false); }
 });
@@ -889,7 +914,107 @@ function recall(name, otherwise) {
   try { return JSON.parse(localStorage.getItem('ratify-' + name)) ?? otherwise; } catch { return otherwise; }
 }
 
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+// ---------------------------------------------------------------------------
+// Versions
+// ---------------------------------------------------------------------------
+
+const REPO = 'sonusario/ratify-lang';
+const offline = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
+const registration = () => offline ? offline.getRegistration().catch(() => null) : Promise.resolve(null);
+let changesShown = false;
+let reloading = false;
+
+/** Lists what was changed, one line for each merged pull request. Following only the first
+ *  parent of each commit skips the commits inside of them. */
+async function showChanges() {
+  if (changesShown) return;
+  changesShown = true;
+  const link = (url, text) => make('a', { href: url, target: '_blank', rel: 'noopener' }, text);
+  try {
+    const answer = await fetch(`https://api.github.com/repos/${REPO}/commits?sha=main&per_page=100`);
+    if (!answer.ok) throw new Error(answer.status);
+    const commits = await answer.json();
+    const byId = new Map(commits.map(commit => [commit.sha, commit]));
+    const rows = [];
+    for (let one = commits[0]; one; one = byId.get(one.parents[0]?.sha)) {
+      const [first, ...others] = one.commit.message.split('\n');
+      const title = /^Merge pull request #\d+/.test(first) && others.find(line => line.trim()) || first;
+      rows.push(make('li', {}, make('time', {}, one.commit.committer.date.slice(0, 10)), link(one.html_url, title.trim())));
+    }
+    $('changes').replaceChildren(...rows);
+  } catch {
+    changesShown = false; // it tries again the next time
+    $('changes').replaceChildren(make('li', {}, "Couldn't load the changes. ", link(`https://github.com/${REPO}/commits/main`, 'See them on GitHub.')));
+  }
+}
+
+/** Fetches a file from the site. The service worker lets `?online` past the saved copy. */
+const fetchOnline = file => fetch(file + '?online', { cache: 'reload' });
+
+async function onlineVersion() {
+  const answer = await fetchOnline('index.html');
+  if (!answer.ok) throw new Error(answer.status);
+  return /^const VERSION = '([^']*)'/m.exec(await answer.text())?.[1];
+}
+
+async function checkForUpdate() {
+  $('check').disabled = true;
+  $('updateState').textContent = 'Checking…';
+  try {
+    const online = await onlineVersion();
+    const isNew = Boolean(online) && online !== VERSION;
+    $('updateState').textContent = isNew ? `Version ${online} is ready.` : 'Up to date.';
+    $('reload').textContent = isNew ? 'Reload to update' : 'Reload';
+    $('reload').classList.toggle('hot', isNew);
+  } catch {
+    $('updateState').textContent = "Couldn't reach the site. Try again when online.";
+  }
+  $('check').disabled = false;
+}
+
+/** Saves the latest files and starts again with them. Without a connection nothing changes. */
+async function reloadLatest() {
+  const buttons = [$('check'), $('reload'), $('newerReload')];
+  buttons.forEach(button => { button.disabled = true; });
+  $('updateState').textContent = 'Fetching the latest files…';
+  reloading = true;
+  try {
+    const online = await onlineVersion();
+    const worker = await registration();
+    await worker?.update();
+    const next = worker?.installing ?? worker?.waiting;
+    if (next) {
+      // It saves all files of its version before it takes over.
+      await new Promise(done => {
+        next.addEventListener('statechange', () => { if (['activated', 'redundant'].includes(next.state)) done(); });
+        setTimeout(done, 15_000);
+      });
+    } else if (online === VERSION && 'caches' in window && await caches.has(`ratify-${VERSION}`)) {
+      // It is the same version, so this only repairs the saved files: all, or none.
+      const saved = await caches.open(`ratify-${VERSION}`);
+      const files = await saved.keys();
+      const answers = await Promise.all(files.map(file => fetchOnline(file.url)));
+      if (answers.every(answer => answer.ok)) await Promise.all(files.map((file, index) => saved.put(file, answers[index])));
+    }
+    location.reload();
+  } catch {
+    reloading = false;
+    $('updateState').textContent = "Couldn't reach the site, so nothing changed. Try again when online.";
+    buttons.forEach(button => { button.disabled = false; });
+  }
+}
+
+$('version').textContent = VERSION;
+$('check').onclick = checkForUpdate;
+$('reload').onclick = reloadLatest;
+$('newerReload').onclick = () => location.reload();
+
+if (offline && location.protocol.startsWith('http')) {
+  // The first time, a service worker takes over as well, but then nothing is newer.
+  const hadOne = Boolean(offline.controller);
+  offline.addEventListener('controllerchange', () => { if (hadOne && !reloading) $('newer').hidden = false; });
+  offline.register('sw.js').catch(() => { /* the page works without it */ });
+}
 worker.postMessage({ act: 'examples' });
 </script>
 </body>

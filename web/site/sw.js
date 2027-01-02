@@ -2,7 +2,7 @@
 //
 // All files of one version are fetched together and used together, so a new page
 // can never end up with an old interpreter. `build.sh` sets the version.
-const VERSION = '3022b7419949';
+const VERSION = '2027.01.01-deac59e';
 const PREFIX = 'ratify-'; // other apps on this domain share the cache storage
 const FILES = ['./', 'index.html', 'worker.js', 'ratify.wasm', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
@@ -22,6 +22,9 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  // "Check for update" and "Reload" in About ask for what is online, with `?online`.
+  // `request.cache` can't tell, since browsers set that for ordinary files too.
+  if (new URL(request.url).search === '?online') return;
   event.respondWith(
     caches.open(PREFIX + VERSION)
       .then(cache => cache.match(request, { ignoreSearch: true }))
