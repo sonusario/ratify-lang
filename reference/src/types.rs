@@ -294,6 +294,13 @@ pub enum Unknown {
 /// Words that stand for unknown values.
 pub type Unknowns = HashMap<Rc<str>, Unknown>;
 
+/// An escaped word in the source can have the same spelling as a placeholder.
+/// Only clones of the checker’s own word represent the unknown.
+pub(crate) fn unknown_in<'a>(unknowns: &'a Unknowns, item: &Item) -> Option<(&'a Rc<str>, &'a Unknown)> {
+    let Token::Word(word) = &item.token else { return None };
+    unknowns.get_key_value(word).filter(|(key, _)| Rc::ptr_eq(key, word))
+}
+
 /// What is needed to answer questions about values.
 #[derive(Clone, Copy)]
 pub struct World<'a> {
@@ -304,10 +311,7 @@ pub struct World<'a> {
 impl World<'_> {
     /// If an item stands for an unknown, its name and what is known about it.
     pub fn unknown(&self, item: &Item) -> Option<(&Rc<str>, &Unknown)> {
-        match &item.token {
-            Token::Word(word) => self.unknowns.get_key_value(word),
-            _ => None,
-        }
+        unknown_in(self.unknowns, item)
     }
 
     /// Whether a value is exactly this token.
@@ -330,7 +334,7 @@ impl World<'_> {
         let (x, y) = loop {
             match (a.next(), b.next()) {
                 (None, None) => return Answer::Yes,
-                (Some(x), Some(y)) if x == y => {}
+                (Some(x), Some(y)) if x == y && self.unknown(x).is_some() == self.unknown(y).is_some() => {}
                 (Some(x), Some(y)) => break (x, y),
                 _ => return Answer::No,
             }

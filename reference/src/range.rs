@@ -52,7 +52,13 @@ impl Range {
             let to = match to { Some(word) => Some(read(word)?), None => None };
             Some(Range { kind, from, to })
         };
-        ends(Kind::Numbers, number).or_else(|| ends(Kind::Letters, letter_code))
+        ends(Kind::Numbers, number).or_else(|| {
+            // An open character range still ends at the limits of Unicode.
+            let mut range = ends(Kind::Letters, letter_code)?;
+            range.from.get_or_insert_with(|| Integer::from(0));
+            range.to.get_or_insert_with(|| Integer::from(i64::from(u32::from(char::MAX))));
+            Some(range)
+        })
     }
 
     /// The range that holds only this word.
@@ -110,14 +116,21 @@ impl Range {
     /// Splits this range around a part of it: what is below, the part itself,
     /// and what is above. Empty ones are left out.
     pub fn split_around(&self, part: &Range) -> Vec<Range> {
-        let one = Integer::from(1);
+        // Surrogates are not characters. U+D7FF and U+E000 are neighbours.
+        let step = |end: &Integer, edge| {
+            if self.kind == Kind::Letters && end == &Integer::from(edge) {
+                Integer::from(0x801)
+            } else {
+                Integer::from(1)
+            }
+        };
         let mut pieces = Vec::new();
         if let Some(from) = &part.from {
-            pieces.push(Range { kind: self.kind, from: self.from.clone(), to: Some(from.subtract(&one)) });
+            pieces.push(Range { kind: self.kind, from: self.from.clone(), to: Some(from.subtract(&step(from, 0xe000))) });
         }
         pieces.push(part.clone());
         if let Some(to) = &part.to {
-            pieces.push(Range { kind: self.kind, from: Some(to.add(&one)), to: self.to.clone() });
+            pieces.push(Range { kind: self.kind, from: Some(to.add(&step(to, 0xd7ff))), to: self.to.clone() });
         }
         pieces.retain(|piece| !piece.is_empty());
         pieces

@@ -1357,8 +1357,9 @@ as `- 5 5`.
 The same run shows which arms were never used. If every input has a type, those can
 never run, and that is an error too.
 
-Two unknown numbers can't be compared by cutting. `_ _:[#a ..]` depends on both, so a
-function with such an arm needs a catch-all.
+Comparing two unknown numbers gives no single place to cut. For a finite range
+the checker can try one endpoint at a time, so `[0 .. 1]` works like `[0 1]`.
+For two unbounded ranges it asks for a catch-all.
 
 Some functions need endless splitting. With `even` and `odd` types, the arms `e:even` and
 `o:odd` do cover every nat, but no number of examples shows it. That takes a proof. After

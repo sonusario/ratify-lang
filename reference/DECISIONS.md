@@ -155,7 +155,7 @@ Older ideas are kept below until each one is adopted or dropped on purpose.
 - `007` and `-0` are words, not numbers, so they are in no range of numbers.
 - A range is over letters if its ends are letters. Digits are both, and `[0 .. 9]` is over
   numbers.
-- An arm that compares two inputs with each other can't be checked, so it needs a catch-all.
+- Comparisons of two inputs can be checked for small finite ranges. Comparing two unbounded ranges still needs a catch-all.
 - An input's type can't depend on another input: `b:[#a ..]` is an error in the head.
 - In the REPL, a line that fails changes nothing. Files that are loaded leave their results
   on the stack.

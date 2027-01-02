@@ -17,11 +17,11 @@
 //! the `.` doesn't take goes to `x`, so the same arm means two different things. One case
 //! is a value that the `.` takes, and the other is one that it leaves.
 
-use crate::function::{Arm, Choosing, Function, Right, Value};
+use crate::function::{Choosing, Function, Right, Value};
 use crate::pattern::Takes;
 use crate::reader::{fail, write, Error, Item, Position, Token};
 use crate::range::Range;
-use crate::types::{fixed_range, Key, Piece, Types, Unknown, Unknowns, Unsure};
+use crate::types::{fixed_range, unknown_in, Key, Piece, Types, Unknown, Unknowns, Unsure};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
@@ -115,15 +115,31 @@ pub fn check_arms(name: &str, function: &Function, at: Position) -> Result<(), E
 ///   its `..` can't take.
 /// - So all the others can be left out, and the arms fail for the same reasons.
 ///
-/// If the head doesn't give the extra inputs a type, they are all alike, and a
-/// single one stands for them.
+/// Keep the longest prefix and suffix separately. They may come from
+/// different arms, or from the head, including its optional inputs. One
+/// extra untyped input stands for the untouched middle. For a typed rest
+/// keep room for a separate failing value for each arm as well.
 fn input_counts(function: &Function) -> Vec<usize> {
     let size = function.size();
-    let mentioned = |arm: &Arm| arm.left.takes().iter().filter(|takes| **takes != Takes::Rest).count();
-    let longest = function.arms.iter().map(mentioned).max().unwrap_or(0).max(size.least);
-    let extra_have_type = function.inputs.iter().any(|input| input.takes == Takes::Rest && input.of_type.is_some());
-    let enough = if extra_have_type { 2 * longest + function.arms.len() + 1 } else { longest + 1 };
-    (size.least..=size.most.unwrap_or(enough)).collect()
+    if let Some(most) = size.most {
+        return (size.least..=most).collect();
+    }
+    let mut left = 0;
+    let mut right = 0;
+    let mut fixed = 0;
+    let head = function.inputs.iter().map(|input| input.takes).collect();
+    for parts in std::iter::once(head).chain(function.arms.iter().map(|arm| arm.left.takes())) {
+        if let Some(rest) = parts.iter().position(|part| *part == Takes::Rest) {
+            left = left.max(rest);
+            right = right.max(parts.len() - rest - 1);
+        } else {
+            fixed = fixed.max(parts.len());
+        }
+    }
+    let typed = function.inputs.iter().any(|input| input.takes == Takes::Rest && input.of_type.is_some());
+    let extra = if typed { function.arms.len() } else { 0 };
+    let enough = fixed.max(left + right + extra) + 1;
+    (size.least..=enough).collect()
 }
 
 /// Reports an arm that can never run, because the ones before it already cover
@@ -158,8 +174,8 @@ struct Maker {
 }
 
 impl Maker {
-    /// A new unknown. No word in a program can contain a space, so it is
-    /// different from everything the program mentions.
+    /// Copies of an unknown share its allocation. A program can spell the
+    /// same word with an escaped space, but cannot share that allocation.
     fn unknown(&mut self, known: Unknown) -> Value {
         let word: Rc<str> = format!("unknown {}", self.unknowns.len()).into();
         self.unknowns.insert(word.clone(), known);
@@ -187,7 +203,14 @@ impl Maker {
                 fillings.push(self.unknown(Unknown::Anything(not)));
             }
             Unknown::Within(range) => {
-                for piece in range.split_around(unsure.part.as_ref()?) {
+                // Comparing two unknowns gives no cut point. For a finite
+                // range try one endpoint at a time, still under MAX_CASES.
+                let part = match &unsure.part {
+                    Some(part) => part.clone(),
+                    None if range.from.is_some() && range.to.is_some() => range.part_with_word(&range.example())?,
+                    None => return None,
+                };
+                for piece in range.split_around(&part) {
                     fillings.push(self.within(piece));
                 }
             }
@@ -214,19 +237,16 @@ impl Maker {
     /// Fills in every unknown that has a type, to get a case that can really
     /// happen. `None` if one of the types has no values.
     fn complete(&self, case: &[Value], examples: &HashMap<Key, Value>) -> Option<Vec<Value>> {
-        let fill = |item: &Item| match &item.token {
-            Token::Word(word) => match self.unknowns.get(word) {
-                Some(Unknown::Of(key)) => examples.get(key).cloned(),
-                Some(Unknown::Within(range)) => Some(vec![Item::new(Token::Word(range.example().into()), item.at)]),
-                _ => Some(vec![item.clone()]),
-            },
+        let fill = |item: &Item| match unknown_in(&self.unknowns, item) {
+            Some((_, Unknown::Of(key))) => examples.get(key).cloned(),
+            Some((_, Unknown::Within(range))) => Some(vec![Item::new(Token::Word(range.example().into()), item.at)]),
             _ => Some(vec![item.clone()]),
         };
         case.iter().map(|value| Some(value.iter().map(fill).collect::<Option<Vec<_>>>()?.concat())).collect()
     }
 
     fn is_unknown(&self, item: &Item) -> bool {
-        matches!(&item.token, Token::Word(word) if self.unknowns.contains_key(word))
+        unknown_in(&self.unknowns, item).is_some()
     }
 
     /// Writes a case for an error message. An unknown is a value that the program doesn't
@@ -243,7 +263,7 @@ fn replace(value: &Value, unknown: &Rc<str>, filling: &[Item]) -> Value {
     let mut out = Value::new();
     for item in value {
         match &item.token {
-            Token::Word(word) if word == unknown => out.extend(filling.iter().cloned()),
+            Token::Word(word) if Rc::ptr_eq(word, unknown) => out.extend(filling.iter().cloned()),
             _ => out.push(item.clone()),
         }
     }
@@ -259,6 +279,46 @@ mod tests {
         let mut session = Session::default();
         session.run(read(code).unwrap(), &mut std::io::empty(), &mut std::io::sink()).map_err(|error| error.message)?;
         Ok(crate::reader::write(&session.stack.concat()))
+    }
+
+    #[test]
+    fn check_past_both_ends_of_a_variadic_head() {
+        for (head, missing) in [
+            ("a=.. b:[1]=.", "(something) 1"),
+            ("b:[1]=. a=..", "1 (something)"),
+            ("b:[1]=. a=.. c:[1]=.", "1 (something) 1"),
+        ] {
+            let error = run(&format!("( {head} f @ ; x:[1]=.. -> ok ) -> @")).unwrap_err();
+            assert!(error.contains(missing), "{head}: {error}");
+        }
+    }
+
+    #[test]
+    fn finite_ranges_can_be_compared_like_enumerated_types() {
+        let f = "( a:[0 .. 1] b:[0 .. 1] f @ ; _ _=#a -> equal ; 1 0 -> more ; 0 1 -> less ) -> @";
+        assert_eq!(run(&format!("{f} 0 0 f @ 1 1 f @ 1 0 f @ 0 1 f @")).unwrap(), "equal equal more less");
+        let missing = f.replace("; 0 1 -> less", "");
+        assert!(run(&missing).unwrap_err().contains("no arm for `0 1`"));
+    }
+
+    #[test]
+    fn character_ranges_only_require_real_characters() {
+        for (range, arms) in [
+            (r".. \u{0}", r"; _=\u{0} -> first"),
+            (r"\u{10ffff} ..", r"; _=\u{10ffff} -> last"),
+            (r"\u{d7ff} .. \u{e000}", r"; _=\u{d7ff} -> left ; _=\u{e000} -> right"),
+            (r"\u{d7ff} .. \u{e000}", r"; _=\u{e000} -> right ; _=\u{d7ff} -> left"),
+        ] {
+            run(&format!("( x:[{range}] f @ {arms} ) -> @")).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_literal_can_spell_an_unknown() {
+        let incomplete = r"( a b:[unknown\s0] f @ ; _ _=x -> x ; _ _=#a -> ok ) -> @";
+        assert!(run(incomplete).unwrap_err().contains("no arm for"));
+        let complete = r"( a:[unknown\s0] f @ ; _=unknown\s0 -> ok ) -> @ unknown\s0 f @";
+        assert_eq!(run(complete).unwrap(), "ok");
     }
 
     #[test]
@@ -527,7 +587,12 @@ mod tests {
             random ^= random << 5;
             random as usize % limit
         };
-        let heads = ["a", "a b", "a b", "a b c", "a b c", "a b:[- +]", "a:[- 2] b", "a:[- +] b:[0 1]", "a b=.", "a=. b=.", "a b=.."];
+        // Include the arities explicitly. Splitting on spaces misreads inline types.
+        let heads = [
+            ("a", 1, 1), ("a b", 2, 2), ("a b", 2, 2), ("a b c", 3, 3), ("a b c", 3, 3),
+            ("a b:[- +]", 2, 2), ("a:[- 2] b", 2, 2), ("a:[- +] b:[0 1]", 2, 2),
+            ("a b=.", 1, 2), ("a=. b=.", 0, 2), ("a b=..", 1, 6), ("a=.. b:[1]=.", 0, 6),
+        ];
         // `N` gives each name a number of its own.
         let optionals = ["sN:[-]=.", "sN:[-]=.", "sN:[+ 2]=.", "sN:[0 ..]=."];
         let parts = ["xN", "xN", "xN", "_=-", "0", "_=#a", "_=#b", "_=#b", "_=#x0", "_:[- 2]", "xN=.", "sN:[+]=.", "qN:[-]=.."];
@@ -541,12 +606,20 @@ mod tests {
             }
         }
 
+        // Sample longer rows too. A fourth input can be the first in a rest.
+        for len in 4..=6 {
+            for value in values {
+                rows.push(vec![value; len]);
+                let mut row = vec!["hello"; len];
+                row[0] = value;
+                row[len - 1] = "1";
+                rows.push(row);
+            }
+        }
+
         let mut outcomes = [0; 4];
         for _ in 0..3_000 {
-            let head = heads[next(heads.len())];
-            let inputs: Vec<&str> = head.split(' ').filter(|part| part.starts_with(['a', 'b', 'c'])).collect();
-            let least = inputs.iter().filter(|input| !input.contains('=')).count();
-            let most = if head.contains("..") { 3 } else { inputs.len() };
+            let (head, least, most) = heads[next(heads.len())];
             let calls: Vec<String> = rows.iter().filter(|row| row.len() >= least && row.len() <= most)
                 .flat_map(|row| ["-", "hello"].map(|slot| format!("{} <{slot}>", row.join(" ")))).collect();
 
@@ -563,52 +636,58 @@ mod tests {
             }).collect();
             let start = format!("( {head} <s := 1> f @ {}", arms.concat());
 
-            // Rows that aren't of the declared types are errors, and don't count.
-            let give = |definition: &str| -> Vec<Result<String, String>> {
+            // Keep definition errors separate. No error from a valid call, even
+            // the very first one, should be mistaken for a malformed definition.
+            let give = |definition: &str| -> Result<Vec<String>, crate::reader::Error> {
                 let mut session = Session::default();
-                let mut run = |code: &str| {
+                let mut run = |code: &str| -> Result<String, crate::reader::Error> {
                     session.stack.clear();
-                    session.run(read(code).unwrap(), &mut std::io::empty(), &mut std::io::sink()).map_err(|error| error.message)?;
+                    session.run(read(code).unwrap(), &mut std::io::empty(), &mut std::io::sink())?;
                     Ok(crate::reader::write(&session.stack.concat()))
                 };
-                match run(definition) {
-                    Err(message) => vec![Err(message)],
-                    Ok(_) => calls.iter().map(|call| run(&format!("{call} f @"))).filter(|result| {
-                        !matches!(result, Err(message) if message.contains("has to be a"))
-                    }).collect(),
-                }
-            };
-            let accepted = give(&format!("{start}) -> @"));
-            match accepted.first() {
-                Some(Err(message)) if message.contains("no arm for") || message.contains("does not cover") => {
-                    let results = give(&format!("{start}; . -> extra ) -> @"));
-                    assert!(results.contains(&Ok("extra".into())), "{start}: {message}");
-                    outcomes[1] += 1;
-                }
-                Some(Err(message)) if message.contains("could not check") => outcomes[2] += 1,
-                // Then whatever that arm fits by itself has to go to one before it.
-                Some(Err(message)) if message.contains("already cover everything") => {
-                    let give_by = |arms: &[String]| {
-                        let whole = format!("( {head} <s := 1> f @ {}", arms.concat());
-                        let results = give(&format!("{whole}; . -> extra ) -> @"));
-                        if results[0].is_ok() { results } else { give(&format!("{whole}) -> @")) }
-                    };
-                    let is_unused = |arm: usize| {
-                        let (alone, before) = (give_by(&arms[arm..=arm]), give_by(&arms[..arm]));
-                        let extra = Ok("extra".to_string());
-                        alone.iter().zip(&before).all(|(alone, before)| *alone == extra || before.is_ok() && *before != extra)
-                    };
-                    assert!((1..arms.len()).any(is_unused), "{start}: {message}");
-                    outcomes[3] += 1;
-                }
-                // Names that don't exist, and too many patterns.
-                Some(Err(message)) if !message.contains("no arm of") => {}
-                _ => {
-                    for result in &accepted {
-                        assert!(result.is_ok(), "{start}) was accepted, but: {result:?}");
+                run(definition)?;
+                let mut results = Vec::new();
+                for call in &calls {
+                    match run(&format!("{call} f @")) {
+                        Ok(value) => results.push(value),
+                        Err(error) if error.message.starts_with("input ") && error.message.contains("has to be a") => {}
+                        Err(error) => panic!("{definition} {call} f @: {error}"),
                     }
-                    outcomes[0] += 1;
                 }
+                assert!(!results.is_empty(), "{definition}");
+                Ok(results)
+            };
+            let Err(error) = give(&format!("{start}) -> @")) else {
+                outcomes[0] += 1;
+                continue;
+            };
+            let message = error.message.as_str();
+            if message.contains("no arm for") || message.contains("does not cover") {
+                let results = give(&format!("{start}; . -> extra ) -> @")).unwrap();
+                assert!(results.iter().any(|value| value == "extra"), "{start}: {message}");
+                outcomes[1] += 1;
+            } else if message.contains("could not check") {
+                outcomes[2] += 1;
+            } else if message.contains("already cover everything") {
+                // Check the arm actually reported, even if a different arm is also dead.
+                let arm = start[..error.at.column - 1].matches(';').count() - 1;
+                assert!(arm > 0 && arm < arms.len(), "{start}: {error}");
+                let give_by = |arms: &[String]| {
+                    let whole = format!("( {head} <s := 1> f @ {}", arms.concat());
+                    match give(&format!("{whole}; . -> extra ) -> @")) {
+                        Err(e) if e.message.contains("already cover everything") => give(&format!("{whole}) -> @")).unwrap(),
+                        result => result.unwrap(),
+                    }
+                };
+                let alone = give_by(&arms[arm..=arm]);
+                let before = give_by(&arms[..arm]);
+                assert_eq!(alone.len(), before.len());
+                assert!(alone.iter().zip(&before).all(|(a, b)| a == "extra" || b != "extra"), "{start}: {message}");
+                outcomes[3] += 1;
+            } else {
+                // Only skip errors the generator is known to produce.
+                assert!(message.contains("is not a name yet") || message.contains("this arm has")
+                    || message.contains("can only have one `..`"), "{start}: {message}");
             }
         }
         assert!(outcomes[0] > 100 && outcomes[1] > 300 && outcomes[2] == 0 && outcomes[3] > 100, "{outcomes:?}");
