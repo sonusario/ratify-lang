@@ -266,6 +266,8 @@ pub struct Unsure {
     /// If the unknown is in a range, the part of it that would give another
     /// answer than the rest. `None` if there is no such part to point to.
     pub part: Option<Range>,
+    /// If the unknown could be anything, the type that it may or may not belong to.
+    pub of_type: Option<Key>,
 }
 
 impl From<bool> for Answer {
@@ -277,8 +279,14 @@ impl From<bool> for Answer {
 /// What is known about a value that isn't known.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Unknown {
-    /// It could be anything, and no part of the program mentions it.
-    Anything,
+    /// It could be anything, and no part of the program mentions it. It doesn't
+    /// belong to any of these types, which have been tried by themselves.
+    ///
+    /// Every test refuses it. That is safe where a refusal only means that an arm
+    /// doesn't match: if a later arm takes this, it takes every other value too. It
+    /// isn't safe where a refusal decides how values are shared out, because that
+    /// can make an arm match. `World::fits_optional` asks about the type there.
+    Anything(Vec<Key>),
     Of(Key),
     Within(Range),
 }
@@ -335,7 +343,7 @@ impl World<'_> {
         match (self.unknown(x), self.unknown(y)) {
             (None, _) => self.is_token(std::slice::from_ref(y), &x.token),
             (_, None) => self.is_token(std::slice::from_ref(x), &y.token),
-            (Some((_, Unknown::Anything)), _) | (_, Some((_, Unknown::Anything))) => Answer::No,
+            (Some((_, Unknown::Anything(_))), _) | (_, Some((_, Unknown::Anything(_)))) => Answer::No,
             (Some((_, Unknown::Within(a))), Some((_, Unknown::Within(b)))) if a.overlap(b).is_none() => Answer::No,
             (Some((_, Unknown::Within(_))), Some((name, _))) | (Some((name, _)), _) => depends(name, None),
         }
@@ -370,8 +378,8 @@ impl World<'_> {
             };
             let Some([item]) = names.get(name).map(Vec::as_slice) else { return Ok(None) };
             match (self.unknown(item), &item.token) {
-                (Some((_, Unknown::Anything)), _) => return Ok(None),
-                (Some((name, _)), _) => return Err(Unsure { name: name.clone(), part: None }),
+                (Some((_, Unknown::Anything(_))), _) => return Ok(None),
+                (Some((name, _)), _) => return Err(Unsure { name: name.clone(), part: None, of_type: None }),
                 (None, Token::Word(value)) => *word = Some(value.clone()),
                 _ => return Ok(None),
             }
@@ -381,7 +389,7 @@ impl World<'_> {
 }
 
 fn depends(name: &Rc<str>, part: Option<Range>) -> Answer {
-    Answer::Depends(Unsure { name: name.clone(), part })
+    Answer::Depends(Unsure { name: name.clone(), part, of_type: None })
 }
 
 // ---------------------------------------------------------------------------
@@ -453,6 +461,17 @@ impl<'a> World<'a> {
                 Ok(holes) => question.holes = holes,
                 Err(unsure) => return Answer::Depends(unsure),
             }
+        }
+    }
+
+    /// Whether a `.` with a type takes this value. If it doesn't, the value goes to the
+    /// next part of the pattern, so for an unknown value both have to be tried.
+    pub fn fits_optional(&self, value: &'a [Item], key: &'a Key) -> Answer {
+        match self.unknown(&value[0]) {
+            Some((name, Unknown::Anything(not))) if !not.contains(key) => {
+                Answer::Depends(Unsure { name: name.clone(), part: None, of_type: Some(key.clone()) })
+            }
+            _ => self.belongs(value, key, &Names::new()),
         }
     }
 

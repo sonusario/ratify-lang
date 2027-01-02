@@ -21,6 +21,30 @@ digit kind @
 () kind @
 12 kind @
 
+/// A bare word is a name for any value. With `=`, it is that word. The same goes for
+/// symbols, also for the ones that could end the pattern.
+( x symbol-name @
+; _=->  -> arrow
+; _=?   -> question
+; _=<-> -> two-way-arrow
+; .     -> (no symbol but x)
+) -> @
+
+(-> symbol-name @ ? symbol-name @ hello symbol-name @) @
+
+/// Takes a minus sign if there is one. What `s` doesn't take is left for `x`, so there
+/// is an arm for a sign without a number, and one for two values without a sign.
+( a b=. signed @
+; _=-          -> (only a sign)
+; s:[-]=. x    -> ((s) x)
+; .            -> (too much)
+) -> @
+
+(5 signed @) @
+(- 5 signed @) @
+(- signed @) @
+(4 5 signed @) @
+
 /// With a type on the input, the arms can be complete without a catch-all.
 ( b:bool not @
 ; _=true  -> false

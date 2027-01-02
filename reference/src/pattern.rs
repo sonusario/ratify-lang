@@ -187,9 +187,10 @@ pub fn is_number(word: &str) -> bool {
 // ---------------------------------------------------------------------------
 
 impl Patterns {
-    /// Reads the patterns of one arm. `slots` has the pattern for each slot, if
-    /// the arm gives one, and `known` holds the names from the head.
-    pub fn parse(inputs: &[Item], slots: &[Option<&[Item]>], known: &HashSet<Rc<str>>) -> Result<Patterns, Error> {
+    /// Reads the patterns of one arm. `slots` has the patterns for slots in the order
+    /// in which they were written, each with the place of its slot. `known` holds the
+    /// names from the head.
+    pub fn parse(inputs: &[Item], slots: &[(usize, &[Item])], known: &HashSet<Rc<str>>) -> Result<Patterns, Error> {
         let mut patterns = Patterns { lists: vec![Vec::new(), Vec::new()], slots: Vec::new() };
         let mut own_names = HashSet::new();
         if matches!(inputs, [only] if only.token == Token::Symbol(Symbol::Any)) {
@@ -198,8 +199,7 @@ impl Patterns {
         } else {
             patterns.parse_row(INPUTS, inputs, known, &mut own_names)?;
         }
-        for (place, slot) in slots.iter().enumerate() {
-            let Some(items) = slot else { continue };
+        for &(place, items) in slots {
             patterns.slots.push(place);
             patterns.parse_row(SLOTS, items, known, &mut own_names)?;
             if patterns.lists[SLOTS].len() != patterns.slots.len() {
@@ -349,6 +349,12 @@ impl Patterns {
         })
     }
 
+    /// The first of the outermost names that stands for one value of any kind.
+    pub fn first_bare_name(&self) -> Option<&Rc<str>> {
+        let is_bare = |part: &&Pattern| part.takes == Takes::One && part.of_type.is_none() && matches!(part.test, Test::Anything);
+        self.lists[INPUTS].iter().filter(is_bare).find_map(|part| part.name.as_ref())
+    }
+
     /// Whether these match every call of a function that takes `inputs`.
     pub fn match_anything(&self, inputs: Size) -> bool {
         self.have_no_tests() && self.size().covers(inputs)
@@ -494,7 +500,7 @@ impl Patterns {
                     Some(inner) => add_sections(&self.lists[*place], inner, *bracket, &mut tasks, world),
                     // It has no brackets, unless it is not known yet.
                     None => match world.unknown(&value[0]) {
-                        Some((name, Unknown::Of(_))) => Answer::Depends(Unsure { name: name.clone(), part: None }),
+                        Some((name, Unknown::Of(_))) => Answer::Depends(Unsure { name: name.clone(), part: None, of_type: None }),
                         _ => Answer::No,
                     },
                 },
@@ -545,14 +551,7 @@ fn add_parts<'a>(parts: &'a [Pattern], values: Vec<&'a [Item]>, tasks: &mut Vec<
     let takes: Vec<Takes> = parts.iter().map(|part| part.takes).collect();
     let fits = |part: usize, value: usize| match &parts[part].of_type {
         _ if values[value][0].token == Token::Semicolon => Answer::No,
-        Some(key) => {
-            // Skipping an optional can move later tests to different values.
-            // An untyped placeholder failing this test proves only one alignment.
-            if let Some((name, Unknown::Anything)) = world.unknown(&values[value][0]) {
-                return Answer::Depends(Unsure { name: name.clone(), part: None });
-            }
-            world.belongs(values[value], key, &Names::new())
-        }
+        Some(key) => world.fits_optional(values[value], key),
         None => Answer::Yes,
     };
     let shares = match share_out(&takes, values.len(), fits) {

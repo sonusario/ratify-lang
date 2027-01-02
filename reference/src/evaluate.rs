@@ -571,11 +571,12 @@ impl Machine {
     /// if it has none, by its whole definition.
     fn call_function(&mut self, function: &Function, name: &str, itself: &[Item], at: Position) -> Result<(), Error> {
         let frame = self.top();
-        let filled = match frame.stack.pop_if(|value| is_context(value)) {
-            Some(context) => place_slots(&function.slots, &context)?.into_iter()
-                .map(|value| value.map(<[Item]>::to_vec)).collect(),
-            None => vec![None; function.slots.len()],
-        };
+        let mut filled = vec![None; function.slots.len()];
+        if let Some(context) = frame.stack.pop_if(|value| is_context(value)) {
+            for (place, value) in place_slots(&function.slots, &context)? {
+                filled[place] = Some(value.to_vec());
+            }
+        }
 
         // If a slot is still empty, put its default in and make the call
         // again. The context then runs like any other, defaults included.
@@ -590,7 +591,7 @@ impl Machine {
         function.check_inputs(name, &inputs, at)?;
 
         let Some(result) = function.apply(&inputs, &slots, itself) else {
-            return fail(at, format!("no arm of `{name}` matches these inputs and slots"));
+            return fail(at, format!("no arm of `{name}` fits this call, which is a mistake in Ratify: the definition should have been refused"));
         };
 
         // The result is not pushed as finished values. It goes to the front
@@ -947,7 +948,7 @@ mod tests {
     fn missing_and_useless_arms_are_found() {
         let type_error = |code: &str| error(&format!("{TYPES} {code}"));
         assert!(type_error("( b:bool f @ ; _=true -> 1 ) -> @").contains("no arm for `false`"));
-        assert!(type_error("( b:bool x f @ ; _=true _ -> 1 ; _ 0 -> 2 ) -> @").contains("no arm for `false (anything)`"));
+        assert!(type_error("( b:bool x f @ ; _=true _ -> 1 ; _ 0 -> 2 ) -> @").contains("no arm for `false (something)`"));
         assert!(type_error("( b:bool f @ ; _=true -> 1 ; _=false -> 2 ; . -> 3 ) -> @").contains("can never run"));
         assert!(type_error("( b:bool f @ ; 0 -> 1 ; . -> 2 ) -> @").contains("no input of the declared types"));
         assert!(type_error("( b:bool f @ ; b:bool ? [1 2] ) -> @").contains("one of these outcomes"));
@@ -1266,6 +1267,37 @@ mod tests {
     }
 
     #[test]
+    fn slot_patterns_are_read_in_the_order_they_are_written() {
+        // The head has `a` first. In the arm, either one can be.
+        let same = |context: &str| format!("( f <a := 1 ; b := 2> g @ ; _ {context} -> same ; . -> other ) -> @ 0 <3 ; 3> g @ 0 <3 ; 4> g @");
+        for context in ["<a := x ; b := _=#x>", "<b := x ; a := _=#x>", "<x ; _=#x>", "<x ; b := _=#x>"] {
+            assert_eq!(result(&same(context)), "same other", "{context}");
+        }
+        // `#` only looks to the left.
+        for context in ["<a := _=#x ; b := x>", "<b := _=#x ; a := x>", "<_=#x ; x>"] {
+            assert!(error(&same(context)).contains("`x` is not a name yet"), "{context}");
+        }
+    }
+
+    #[test]
+    fn symbols_that_end_a_pattern_can_be_looked_for() {
+        for symbol in ["->", "?", "<->"] {
+            for pattern in [format!("_={symbol}"), format!("_=#{symbol}"), format!("x={symbol}")] {
+                assert_eq!(result(&format!("( a f @ ; {pattern} -> hit ; . -> miss ) -> @ ({symbol} f @ 1 f @) @")), "( hit miss )", "{pattern}");
+                // In the short form, with and without a name.
+                assert_eq!(result(&format!("( {pattern} f @ ? [hit miss] ) -> @ ({symbol} f @ 1 f @) @")), "( hit miss )", "{pattern}");
+                assert_eq!(result(&format!("1 ( {pattern} \\ @ ? [hit miss] ) @")), "miss", "{pattern}");
+            }
+        }
+        // A bare `@` is always a call, so no input can be one. The head still has to be read.
+        assert_eq!(result("1 ( _=@ \\ @ ? [hit miss] ) @"), "miss");
+        // With more around it.
+        assert_eq!(result("( a b f @ ; x _=-> -> x a ; . -> no ) -> @ (1 -> f @) @"), "( 1 1 )");
+        // One that is missing is still noticed.
+        assert!(error("( a f @ ; _=-> x ; . -> y ) -> @").contains("this `->` is what the `=` looks for"));
+    }
+
+    #[test]
     fn slots_in_patterns() {
         let f = "( x <a := 1 ; b := (2 3)> f @
                  ; 0 <0>               -> both
@@ -1296,7 +1328,7 @@ mod tests {
             "( ( 1 ) ( ) ) ( ( 1 ) ( 2 ) ) 0 ( 1 ) ( 2 )");
         assert_eq!(result("( s=.. count @ ; -> 0 ; _ r=.. -> r count @ 1 + @ ) -> @ a b (c d) count @"), "3");
         assert!(error("( v=. f @ ; _ -> 1 ) -> @").contains("no arm for when there are no inputs"));
-        assert!(error("( v=. f @ ; -> 1 ) -> @").contains("no arm for `(anything)`"));
+        assert!(error("( v=. f @ ; -> 1 ) -> @").contains("no arm for `(something)`"));
         assert!(error("( v=. f @ ; -> 1 ; _ -> 2 ; . -> 3 ) -> @").contains("can never run"));
         assert!(error("( v=. f @ ; x y -> 1 ; . -> 2 ) -> @").contains("has 2 patterns, but the function has 0 to 1"));
         assert!(error("( v=. f @ ; x ? [x ; x] ) -> @").contains("`x` has no value here"));
